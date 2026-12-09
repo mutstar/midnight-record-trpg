@@ -1134,10 +1134,13 @@ async function main() {
       const stResp = await fetch(`${BASE}/api/status`);
       const stJson = await stResp.json();
       check('/api/status에 bgmFiles 필드 포함', stResp.status === 200 && stJson.bgmFiles && typeof stJson.bgmFiles === 'object');
-      check('index.html · style.css · app.js BGM 버튼·13곡 미리듣기·셔플 컨트롤 연동',
+      check('index.html · style.css · app.js BGM 버튼·호버 음량 팝오버·13곡 미리듣기·셔플 컨트롤 연동',
         bgmHtml.includes('id="btn-bgm"') &&
+        bgmHtml.includes('id="bgm-popover"') &&
+        bgmHtml.includes('id="bgm-pop-vol"') &&
         bgmHtml.includes('/bgm-scores.js') &&
         bgmHtml.includes('/bgm.js') &&
+        bgmCss.includes('.bgm-popover') &&
         bgmCss.includes('.bgm-groups') &&
         bgmApp.includes('wireBgm()') &&
         bgmApp.includes('bgm-shuffle') &&

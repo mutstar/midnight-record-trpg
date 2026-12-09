@@ -3205,18 +3205,31 @@
     const btn = $('#btn-bgm');
     const bgm = window.MidnightBGM;
     if (!btn || !bgm) return;
+    const popTitle = $('#bgm-pop-title');
+    const popVol = $('#bgm-pop-vol');
+    const popPct = $('#bgm-pop-pct');
+    const popNext = $('#bgm-pop-next');
+
     const paint = () => {
       const st = bgm.getState();
+      const pct = Math.round(st.volume * 100);
       btn.innerHTML = st.muted ? UI_ICONS.bgmOff : UI_ICONS.bgmOn;
       btn.classList.toggle('is-on', !st.muted);
       btn.classList.toggle('is-muted', st.muted);
       btn.setAttribute('aria-pressed', String(!st.muted));
       btn.title = st.muted
-        ? '8비트 클래식 BGM 켜기'
+        ? '8비트 클래식 BGM 켜기 (마우스 올려 음량 조절)'
         : `BGM 끄기${st.title ? ` · ${st.title}` : ''}`;
+      if (popTitle) {
+        popTitle.textContent = st.muted ? '배경음악 꺼짐' : (st.title || '8비트 클래식 BGM');
+        popTitle.title = st.title || '';
+      }
+      if (popPct) popPct.textContent = st.muted ? '음소거' : `${pct}%`;
+      if (popVol && document.activeElement !== popVol) popVol.value = String(st.muted ? 0 : pct);
     };
     paint();
     bgm.onChange(paint);
+
     btn.addEventListener('click', () => {
       const muted = bgm.toggle();
       paint();
@@ -3228,6 +3241,24 @@
         'ok'
       );
     });
+
+    if (popVol) {
+      popVol.addEventListener('input', () => {
+        const pct = Number(popVol.value);
+        const val = pct / 100;
+        if (val > 0 && bgm.muted) bgm.toggle();
+        else if (val === 0 && !bgm.muted) bgm.toggle();
+        if (val > 0) bgm.setVolume(val);
+        paint();
+      });
+    }
+
+    if (popNext) {
+      popNext.addEventListener('click', () => {
+        if (typeof bgm.nextTrack === 'function') bgm.nextTrack();
+        paint();
+      });
+    }
   }
 
   function wireSound() {
