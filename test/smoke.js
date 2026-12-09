@@ -1073,6 +1073,64 @@ async function main() {
       check('gm:illustrate 소켓 이벤트 정상 처리', ilCr.ok && ilStart && ilStart.ok && ilRes && ilRes.ok === true, JSON.stringify({ ilStart, ilRes }));
     }
 
+    console.log('\n[14d] 8비트 클래식 하이브리드 BGM (5개 무드 악보 · 엔진 · UI)');
+    {
+      const vm = require('vm');
+      const bgmScoresJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'bgm-scores.js'), 'utf8');
+      const bgmEngineJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'bgm.js'), 'utf8');
+      const bgmHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      const bgmCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+      const bgmApp = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+
+      const box = { window: {}, localStorage: { getItem: () => null, setItem: () => {} }, setInterval, clearInterval, setTimeout, clearTimeout };
+      box.window = box;
+      vm.runInNewContext(bgmScoresJs, box);
+      vm.runInNewContext(bgmEngineJs, box);
+
+      const scores = box.MIDNIGHT_BGM_SCORES;
+      const moods = ['calm', 'mystery', 'tense', 'horror', 'otherworld'];
+      check('5개 무드 8비트 클래식 악보 모두 존재', Boolean(scores) && moods.every((m) => scores[m] && Array.isArray(scores[m].voices) && scores[m].voices.length >= 3));
+      const allNotesValid = moods.every((m) => {
+        const sc = scores[m];
+        if (!sc || !(sc.loopSec > 30)) return false;
+        return sc.voices.every((v) => {
+          if (!Array.isArray(v.notes) || v.notes.length === 0 || v.notes.length % 3 !== 0) return false;
+          for (let i = 0; i < v.notes.length; i += 3) {
+            if (v.notes[i] < 0 || v.notes[i + 1] <= 0 || v.notes[i + 2] < 24 || v.notes[i + 2] > 108) return false;
+          }
+          return true;
+        });
+      });
+      check('모든 8비트 악보 음표·타이밍·음역 유효성 통과', allNotesValid);
+      check('tense=바흐 BWV 1067 서곡, horror=헨델 파사칼리아 HWV 432 반영',
+        scores.tense.title.includes('BWV 1067') && scores.horror.title.includes('HWV 432'));
+
+      const bgmApi = box.MidnightBGM;
+      check('MidnightBGM 엔진 공개 API 로드 확인',
+        Boolean(bgmApi) && typeof bgmApi.setMood === 'function' && typeof bgmApi.preview === 'function' && typeof bgmApi.setVolume === 'function' && typeof bgmApi.toggle === 'function');
+      bgmApi.setMood('tense');
+      check('setMood(tense) 상태 반영', bgmApi.getState().roomMood === 'tense' && bgmApi.getState().title.includes('BWV 1067'));
+      bgmApi.preview('horror');
+      check('preview(horror) 미리듣기 전환 및 clearPreview 복귀', (() => {
+        const p1 = bgmApi.getState();
+        bgmApi.clearPreview();
+        const p2 = bgmApi.getState();
+        return p1.previewMood === 'horror' && p1.title.includes('HWV 432') && p2.previewMood === null && p2.roomMood === 'tense';
+      })());
+      bgmApi.stop();
+
+      const stResp = await fetch(`${BASE}/api/status`);
+      const stJson = await stResp.json();
+      check('/api/status에 bgmFiles 필드 포함', stResp.status === 200 && stJson.bgmFiles && typeof stJson.bgmFiles === 'object');
+      check('index.html · style.css · app.js BGM 버튼·미리듣기·볼륨 컨트롤 연동',
+        bgmHtml.includes('id="btn-bgm"') &&
+        bgmHtml.includes('/bgm-scores.js') &&
+        bgmHtml.includes('/bgm.js') &&
+        bgmCss.includes('.bgm-panel') &&
+        bgmApp.includes('wireBgm()') &&
+        bgmApp.includes('data-bgm-preview'));
+    }
+
     console.log('\n[15] 정리');
     const left = await ack(b, 'room:leave', {});
     check('나가기 ack', left.ok === true);

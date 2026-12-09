@@ -151,6 +151,8 @@
   // ───────────────────────── 공용 1.5px 라인 SVG 아이콘 (이모지 아이콘 금지) ─────────────────────────
 
   const UI_ICONS = {
+    bgmOn: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 12V4.2l7-1.7V10"/><circle cx="4.5" cy="12" r="2"/><circle cx="11.5" cy="10" r="2"/></svg>',
+    bgmOff: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 12V4.2l7-1.7V10"/><circle cx="4.5" cy="12" r="2"/><circle cx="11.5" cy="10" r="2"/><path d="M2.2 2.2l11.6 11.6"/></svg>',
     soundOn: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2h2.6L8.8 3.2v9.6L5.1 9.8H2.5z"/><path d="M11.3 5.5a3.5 3.5 0 0 1 0 5"/><path d="M13 3.8a6 6 0 0 1 0 8.4"/></svg>',
     soundOff: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2h2.6L8.8 3.2v9.6L5.1 9.8H2.5z"/><path d="M11 6l3.5 4M14.5 6L11 10"/></svg>',
     bolt: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2L3.5 9h4.2L7 14l5.5-7H8.3L9 2z"/></svg>',
@@ -589,6 +591,7 @@
       state.serverKey = Boolean(status.serverKey);
       state.persistence = status.persistence || 'memory';
       state.roomTtlDays = Number(status.roomTtlDays) || 7;
+      if (window.MidnightBGM && status.bgmFiles) window.MidnightBGM.setCustomFiles(status.bgmFiles);
     } catch {
       showFormError('create', '서버에 연결하지 못했습니다. 잠시 뒤 새로고침해 주세요.');
       return;
@@ -610,6 +613,7 @@
     wireHome();
     wireRoom();
     wireModal();
+    wireBgm();
     wireSound();
     wireFx();
     wireTheme();
@@ -973,6 +977,7 @@
     document.body.dataset.view = 'home';
     document.body.dataset.world = 'normal';
     document.body.dataset.mood = 'calm';
+    if (window.MidnightBGM) window.MidnightBGM.stop();
     $('#view-room').hidden = true;
     $('#view-home').hidden = false;
     history.replaceState({}, '', '/');
@@ -1385,6 +1390,7 @@
     document.body.dataset.world = phase;
     const mood = room.mood || 'calm';
     document.body.dataset.mood = mood;
+    if (window.MidnightBGM) window.MidnightBGM.setMood(mood);
     if (state.lastWorld !== phase) {
       if (state.lastWorld) {
         if (phase === 'otherworld') Sound.otherworld();
@@ -2378,6 +2384,7 @@
   }
 
   function closeModal() {
+    if (window.MidnightBGM) window.MidnightBGM.clearPreview();
     const bd = $('#modal-backdrop');
     if (bd.hidden) return;
     bd.classList.add('is-closing');
@@ -2418,6 +2425,40 @@
            </div>`
         : `<p class="modal-note">방장이 Gemini 키를 넣으면 AI GM이 작동합니다. 키 값은 방장만 입력할 수 있습니다.</p>`;
 
+    const bgm = window.MidnightBGM;
+    const bgmSt = bgm ? bgm.getState() : null;
+    const bgmVolPct = bgmSt ? Math.round(bgmSt.volume * 100) : 42;
+    const bgmPreviewItems = [
+      { id: 'calm', label: '평온 · 사티' },
+      { id: 'mystery', label: '추리 · 베토벤' },
+      { id: 'tense', label: '긴박 · 바흐' },
+      { id: 'horror', label: '공포 · 헨델' },
+      { id: 'otherworld', label: '이계 · 생상스' },
+    ];
+    const bgmSection = bgm
+      ? `<div class="bgm-panel">
+           <div class="bgm-head">
+             <span class="field-label" style="margin:0">배경음악 (8비트 클래식 BGM)</span>
+             <button type="button" class="btn btn-ghost btn-sm" id="bgm-mute-toggle">${bgmSt.muted ? 'BGM 켜기' : 'BGM 끄기'}</button>
+           </div>
+           <div class="bgm-now" id="bgm-now">${bgmSt.muted ? '꺼짐' : `재생 중: <strong>${esc(bgmSt.title || '대기')}</strong>`}</div>
+           <div class="bgm-vol-row">
+             <span class="field-label" style="margin:0;min-width:34px">음량</span>
+             <input id="bgm-vol" type="range" min="0" max="100" step="1" value="${bgmVolPct}" aria-label="배경음악 음량" />
+             <span class="bgm-vol-val" id="bgm-vol-val">${bgmVolPct}%</span>
+           </div>
+           <div class="bgm-preview-row" id="bgm-preview-row">
+             ${bgmPreviewItems
+               .map(
+                 (item) =>
+                   `<button type="button" class="bgm-chip${!bgmSt.muted && (bgmSt.previewMood || bgmSt.roomMood) === item.id ? ' is-active' : ''}" data-bgm-preview="${item.id}">${item.label}</button>`
+               )
+               .join('')}
+             <button type="button" class="bgm-chip${!bgmSt.previewMood ? ' is-active' : ''}" data-bgm-auto="1" title="장면 분위기에 맞춰 자동 전환">장면 자동</button>
+           </div>
+         </div>`
+      : '';
+
     openModal('방 설정', `
       <label class="field">
         <span class="field-label">초대 링크</span>
@@ -2430,6 +2471,7 @@
         <span class="field-label">참가 코드</span>
         <input type="text" readonly value="${room.code}" style="font-family:var(--mono);letter-spacing:0.3em" />
       </label>
+      ${bgmSection}
       ${keySection}
       <p class="modal-note">모델 폴백 순서: ${room.modelChain.map((m) => esc(m)).join(' → ')}. 앞 모델이 지원되지 않으면 자동으로 다음 모델을 씁니다.</p>
       <p class="modal-note">${
@@ -2479,6 +2521,58 @@
         closeModal();
       });
     }
+    if (bgm) {
+      const paintSettingsBgm = () => {
+        const st = bgm.getState();
+        const pct = Math.round(st.volume * 100);
+        const nowEl = $('#bgm-now');
+        const btnToggle = $('#bgm-mute-toggle');
+        const valEl = $('#bgm-vol-val');
+        const volEl = $('#bgm-vol');
+        if (nowEl) {
+          nowEl.innerHTML = st.muted
+            ? '꺼짐'
+            : `${st.previewMood ? '미리듣기' : '재생 중'}: <strong>${esc(st.title || '대기')}</strong>`;
+        }
+        if (btnToggle) btnToggle.textContent = st.muted ? 'BGM 켜기' : 'BGM 끄기';
+        if (valEl) valEl.textContent = `${pct}%`;
+        if (volEl && document.activeElement !== volEl) volEl.value = String(pct);
+        const activeId = st.previewMood || st.roomMood;
+        $$('[data-bgm-preview]').forEach((b) => {
+          b.classList.toggle('is-active', !st.muted && b.dataset.bgmPreview === activeId);
+        });
+        const autoBtn = $('[data-bgm-auto]');
+        if (autoBtn) autoBtn.classList.toggle('is-active', !st.previewMood);
+      };
+      const volInput = $('#bgm-vol');
+      if (volInput) {
+        volInput.addEventListener('input', () => {
+          bgm.setVolume(Number(volInput.value) / 100);
+          paintSettingsBgm();
+        });
+      }
+      const muteBtn = $('#bgm-mute-toggle');
+      if (muteBtn) {
+        muteBtn.addEventListener('click', () => {
+          bgm.toggle();
+          paintSettingsBgm();
+        });
+      }
+      $$('[data-bgm-preview]').forEach((b) => {
+        b.addEventListener('click', () => {
+          bgm.preview(b.dataset.bgmPreview);
+          paintSettingsBgm();
+        });
+      });
+      const autoBtn = $('[data-bgm-auto]');
+      if (autoBtn) {
+        autoBtn.addEventListener('click', () => {
+          bgm.clearPreview();
+          paintSettingsBgm();
+        });
+      }
+    }
+
     const done = $('#modal-done');
     if (done) done.addEventListener('click', closeModal);
   }
@@ -3086,7 +3180,36 @@
     });
   }
 
-  // ───────────────────────── 효과음 토글 ─────────────────────────
+  // ───────────────────────── 배경음악 · 효과음 토글 ─────────────────────────
+
+  function wireBgm() {
+    const btn = $('#btn-bgm');
+    const bgm = window.MidnightBGM;
+    if (!btn || !bgm) return;
+    const paint = () => {
+      const st = bgm.getState();
+      btn.innerHTML = st.muted ? UI_ICONS.bgmOff : UI_ICONS.bgmOn;
+      btn.classList.toggle('is-on', !st.muted);
+      btn.classList.toggle('is-muted', st.muted);
+      btn.setAttribute('aria-pressed', String(!st.muted));
+      btn.title = st.muted
+        ? '8비트 클래식 BGM 켜기'
+        : `BGM 끄기${st.title ? ` · ${st.title}` : ''}`;
+    };
+    paint();
+    bgm.onChange(paint);
+    btn.addEventListener('click', () => {
+      const muted = bgm.toggle();
+      paint();
+      const st = bgm.getState();
+      toast(
+        muted
+          ? '배경음악을 껐습니다.'
+          : `8비트 BGM 켜짐${st.title ? ` — ${st.title}` : ''}`,
+        'ok'
+      );
+    });
+  }
 
   function wireSound() {
     const btn = $('#btn-sound');

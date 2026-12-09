@@ -144,6 +144,22 @@ async function getOrLoadRoom(code) {
   return loaded;
 }
 
+function scanCustomBgmFiles() {
+  const dir = path.join(publicDir, 'audio');
+  const moods = ['calm', 'mystery', 'tense', 'horror', 'otherworld'];
+  const exts = ['.mp3', '.ogg', '.wav'];
+  const found = {};
+  for (const m of moods) {
+    for (const ext of exts) {
+      if (fs.existsSync(path.join(dir, `${m}${ext}`))) {
+        found[m] = `/audio/${m}${ext}`;
+        break;
+      }
+    }
+  }
+  return found;
+}
+
 app.get('/api/status', (_req, res) => {
   res.json({
     ok: true,
@@ -155,6 +171,7 @@ app.get('/api/status', (_req, res) => {
     maxPlayers: MAX_PLAYERS,
     persistence: store.mode,
     roomTtlDays: Math.round(store.ttlSec / 86400),
+    bgmFiles: scanCustomBgmFiles(),
   });
 });
 
