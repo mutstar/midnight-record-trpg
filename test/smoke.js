@@ -479,7 +479,7 @@ async function persistenceSuite() {
 
 async function main() {
   console.log('\n[0] 모델 폴백 설정');
-  check('기본 모델 gemini-3.8-flash', G.MODEL_CHAIN[0] === 'gemini-3.8-flash', G.MODEL_CHAIN.join(' → '));
+  check('기본 모델 gemini-3.6-flash', G.MODEL_CHAIN[0] === 'gemini-3.6-flash', G.MODEL_CHAIN.join(' → '));
   check('gemini-flash-latest 별칭 포함', G.MODEL_CHAIN.includes('gemini-flash-latest'), G.MODEL_CHAIN.join(' → '));
   check('gemini-3.5-flash-lite 폴백', G.MODEL_CHAIN.includes('gemini-3.5-flash-lite'));
   check('gemini-2.5-flash 폴백', G.MODEL_CHAIN.includes('gemini-2.5-flash'));
@@ -530,6 +530,8 @@ async function main() {
     check('app.js 서빙', appJs.status === 200 && appJsText.includes('dice:event'));
     check('테마 전환 버튼 마크업 · 저장 로직 포함',
       homeHtml.includes('id="btn-theme-home"') && homeHtml.includes('id="btn-theme-room"') && appJsText.includes('midnight.theme'));
+    check('AI 전권 위임 · 자유 직업 · 스토리 노트 마크업 포함',
+      homeHtml.includes('data-theme="sandbox"') && homeHtml.includes('id="create-custom-class"') && homeHtml.includes('id="memory-box"'));
 
     const roomPage = await fetch(`${BASE}/room/123456`);
     const roomHtml = await roomPage.text();
@@ -832,6 +834,58 @@ async function main() {
     G.applyGmResult(room6, doomPayload2);
     check('파멸도 100 → doom 엔딩', room6.ending && room6.ending.type === 'doom' && room6.doom === 100,
       JSON.stringify({ ending: room6.ending && room6.ending.type, doom: room6.doom }));
+
+    console.log('\n[12b] 단위: AI 전권 백지 위임 · 자유 직업 · 스토리 기억 노트');
+    const sbRoom = G.createRoom({ name: '', theme: 'sandbox', hint: '' });
+    sbRoom.code = '666666';
+    check('백지 시작 시 autoTitle 활성화', sbRoom.autoTitle === true && sbRoom.theme === 'sandbox');
+    const sbP1 = G.addPlayer(sbRoom, G.buildCharacter({ name: '철수', classId: 'hacker', customClass: '우주선 정비사' }));
+    const sbP2 = G.addPlayer(sbRoom, G.buildCharacter({ name: '영희', classId: 'medium', customClass: '편의점 야간 알바' }));
+    check('자유 직업명(customClass) 반영', G.playerClassName(sbP1) === '우주선 정비사' && G.publicRoom(sbRoom).players[1].className === '편의점 야간 알바');
+
+    const sbOpenPrompt = G.buildPrompt(sbRoom, 'opening');
+    check('전권 위임 프롬프트에 오컬트 강제 문구 없음', !sbOpenPrompt.system.includes('2020년대 한국'));
+    check('전권 위임 프롬프트에 자유 직업명 포함', sbOpenPrompt.user.includes('우주선 정비사') && sbOpenPrompt.user.includes('편의점 야간 알바'));
+    check('전권 위임 오프닝에 roomTitle·initialZones 지시 포함', sbOpenPrompt.user.includes('roomTitle') && sbOpenPrompt.user.includes('initialZones'));
+
+    const sbPayload = G.normalizeGmPayload(
+      JSON.stringify({
+        roomTitle: '궤도 편의점 3호점의 표류자들',
+        sceneTitle: '자동문이 열렸다',
+        narration: '정지된 궤도 위 작은 편의점, 냉장고 불빛 아래 두 사람이 마주 섰다.',
+        initialZones: ['매장 홀', '냉동 창고', '도킹 에어록', '기관실', '관측 돔', '외부 선체'],
+        location: '매장 홀',
+        storyMemory: {
+          world: '우주 궤도 위 외딴 24시 편의점에서 벌어지는 SF 미스터리',
+          summary: '정비사 철수와 야간 알바 영희가 정체불명의 표류 신호를 수신했다.',
+          npcs: ['점장 로봇 K-9 — 배터리 12%'],
+          threads: ['외부 선체에서 두드리는 소리의 정체'],
+        },
+        mood: 'mystery',
+      }),
+      sbRoom
+    );
+    G.applyGmResult(sbRoom, sbPayload);
+    check('오프닝 AI roomTitle로 방 제목 자동 확정', sbRoom.name === '궤도 편의점 3호점의 표류자들' && sbRoom.autoTitle === false);
+    check('오프닝 initialZones로 동적 맵 교체(앞 3개 공개, 나머지 안개)',
+      sbRoom.zones.length === 6 && sbRoom.zones[0].name === '매장 홀' && sbRoom.zones[2].discovered === true && sbRoom.zones[3].discovered === false);
+    check('스토리 기억 노트 저장',
+      sbRoom.storyMemory.world.includes('편의점') && sbRoom.storyMemory.npcs.length === 1 && sbRoom.storyMemory.threads.length === 1);
+
+    const sbTurnPrompt = G.buildPrompt(sbRoom, 'turn');
+    check('다음 턴 프롬프트에 AI 스토리 기억 노트 주입',
+      sbTurnPrompt.user.includes('AI 스토리 기억 노트') && sbTurnPrompt.user.includes('점장 로봇 K-9'));
+
+    const sbHydrated = hydrateRoom(serializeRoom(sbRoom));
+    check('영속화 직렬화·복원 시 customClass·storyMemory 보존',
+      sbHydrated.players[0].customClass === '우주선 정비사' && sbHydrated.storyMemory.npcs[0].includes('K-9'));
+
+    const openEnd = G.normalizeGmPayload(
+      JSON.stringify({ narration: '셔틀이 어둠 속으로 미끄러져 나갔다.', ending: 'open', endingTitle: '다음 정거장으로', endingText: '여정은 계속된다.' }),
+      sbRoom
+    );
+    G.applyGmResult(sbRoom, openEnd);
+    check('열린 결말(open) 엔딩 지원', sbRoom.ending && sbRoom.ending.type === 'open' && sbRoom.phase === 'ended');
 
     console.log('\n[13] 자리비움(AFK) · 투표 분모 제외');
     await afkSuite();

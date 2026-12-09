@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-09-5" />
+<link rel="stylesheet" href="/style.css?v=2026-12-09-6" />
 </head>
 <body data-view="home">
 
@@ -59,13 +59,14 @@
     <form id="form-create" class="lobby-pane is-active" autocomplete="off">
       <div class="field-row">
         <label class="field">
-          <span class="field-label">사건 파일 이름</span>
-          <input id="create-room-name" type="text" maxlength="30" placeholder="예: 3호선 막차의 승객" required />
+          <span class="field-label">사건 / 이야기 제목 <em>(비워두면 AI가 즉흥 작명)</em></span>
+          <input id="create-room-name" type="text" maxlength="30" placeholder="비워두면 파티 구성을 보고 AI가 제목·세계관까지 창작합니다" />
         </label>
         <div class="field">
-          <span class="field-label">테마</span>
-          <div class="segmented" id="create-theme" role="radiogroup" aria-label="테마">
-            <button type="button" class="seg is-active" data-theme="occult" role="radio" aria-checked="true">현대 오컬트</button>
+          <span class="field-label">진행 모드</span>
+          <div class="segmented" id="create-theme" role="radiogroup" aria-label="진행 모드">
+            <button type="button" class="seg is-active" data-theme="sandbox" role="radio" aria-checked="true">AI 전권 위임</button>
+            <button type="button" class="seg" data-theme="occult" role="radio" aria-checked="false">현대 오컬트</button>
             <button type="button" class="seg" data-theme="fantasy" role="radio" aria-checked="false">다크 판타지</button>
             <button type="button" class="seg" data-theme="free" role="radio" aria-checked="false">자유</button>
           </div>
@@ -73,18 +74,19 @@
       </div>
 
       <label class="field">
-        <span class="field-label">시작 시나리오 힌트 <em>(선택)</em></span>
-        <textarea id="create-hint" rows="2" maxlength="240" placeholder="AI GM이 이 문장에서 사건을 엽니다. 비워두면 기본 오프닝으로 시작합니다."></textarea>
+        <span class="field-label">시작 시나리오 힌트 <em>(선택 — 완전 백지로 비워둬도 OK)</em></span>
+        <textarea id="create-hint" rows="2" maxlength="240" placeholder="아무것도 적지 않아도 됩니다! 파티원들의 이름·직업만 보고 AI가 세계관과 첫 장면을 즉흥으로 만듭니다."></textarea>
       </label>
       <div class="chips" id="hint-chips">
+        <button type="button" class="chip" data-hint="">완전 백지 (AI 전권)</button>
+        <button type="button" class="chip" data-hint="고장 난 화물 우주선에서 알 수 없는 구조 신호가 수신된다">우주선 조난</button>
+        <button type="button" class="chip" data-hint="이름 모를 무인도에 표류했다. 숲 안쪽에서 매일 정오마다 종소리가 들린다">무인도 표류</button>
+        <button type="button" class="chip" data-hint="평범한 동네 심야 편의점, 새벽 3시마다 수상한 손님들이 찾아온다 (블랙코미디)">심야 편의점</button>
         <button type="button" class="chip" data-hint="폐병원 3층에서 새벽마다 같은 번호로 전화가 걸려 온다">폐병원의 전화</button>
         <button type="button" class="chip" data-hint="막차 지하철에서 내린 승객이 다음 역에서 다시 타고 있다. 같은 우산을 들고.">막차의 승객</button>
-        <button type="button" class="chip" data-hint="매니지먼트사가 사라진 인디밴드의 마지막 라이브 녹음 파일에서, 관객 환호 사이로 낯선 목소리가 들린다">사라진 라이브</button>
-        <button type="button" class="chip" data-hint="재개발 직전의 빌라, 이사 간 세입자의 이름이 아직 우편함에 남아 있다. 그 집에는 매일 새벽 누군가 귀를 기울인다.">빈 우편함</button>
-        <button type="button" class="chip" data-hint="동네 PC방 24번 좌석에서만, 같은 시각에 같은 채팅이 반복된다. 보낸 사람은 3년 전 실종된 아이.">24번 좌석</button>
       </div>
 
-      <div class="divider"><span>조사자</span></div>
+      <div class="divider"><span>캐릭터</span></div>
 
       <div class="field-row">
         <label class="field">
@@ -92,13 +94,18 @@
           <input id="create-char-name" type="text" maxlength="14" placeholder="예: 서린" required />
         </label>
         <label class="field">
-          <span class="field-label">고유 특기 <em>(선택)</em></span>
-          <input id="create-specialty" type="text" maxlength="90" placeholder="직업을 고르면 자동으로 채워집니다" />
+          <span class="field-label">자유 직업명 <em>(선택 — 직접 입력)</em></span>
+          <input id="create-custom-class" type="text" maxlength="16" placeholder="예: 우주선 정비사, 편의점 알바, 방랑 마법사" />
         </label>
       </div>
 
+      <label class="field">
+        <span class="field-label">고유 특기 <em>(선택)</em></span>
+        <input id="create-specialty" type="text" maxlength="90" placeholder="직업 프리셋을 고르거나 원하는 특기를 자유롭게 적어 주세요" />
+      </label>
+
       <div class="field">
-        <span class="field-label">직업 프리셋</span>
+        <span class="field-label">기본 능력치 프리셋 <em>(자유 직업명을 적으면 그 직업으로 표시됩니다)</em></span>
         <div class="class-grid" id="class-grid" role="radiogroup" aria-label="직업"></div>
       </div>
 
@@ -141,10 +148,14 @@
           <input id="join-char-name" type="text" maxlength="14" placeholder="예: 도현" />
         </label>
         <label class="field">
-          <span class="field-label">직업</span>
+          <span class="field-label">기본 능력치 프리셋</span>
           <select id="join-class" class="select"></select>
         </label>
       </div>
+      <label class="field">
+        <span class="field-label">자유 직업명 <em>(선택 — 비우면 프리셋 직업 사용)</em></span>
+        <input id="join-custom-class" type="text" maxlength="16" placeholder="예: 우주선 정비사, 편의점 알바, 은퇴한 기사" />
+      </label>
       <button class="btn btn-primary btn-lg" type="submit" id="btn-join">합류하기</button>
       <p class="form-error" id="join-error" role="alert"></p>
       <p class="hint-text">초대 링크로 열면 코드가 자동으로 채워집니다. 이미 진행 중인 사건이라면 <strong>후발 합류 보정</strong>(파티 평균 HP/SAN, 응급처치 키트, 다음 판정 +2)이 자동 적용됩니다.</p>
@@ -203,6 +214,11 @@
       <details class="clue-box" id="clue-box" open>
         <summary>단서 보관함 <span class="clue-count" id="clue-count">0</span></summary>
         <div class="clue-list" id="clue-list"></div>
+      </details>
+
+      <details class="clue-box memory-box" id="memory-box">
+        <summary>스토리 노트 <span class="clue-count" id="memory-count">대기</span></summary>
+        <div class="memory-body" id="memory-body"></div>
       </details>
 
       <div class="map-box">
@@ -360,6 +376,6 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=2026-12-09-5"></script>
+<script src="/app.js?v=2026-12-09-6"></script>
 </body>
 </html>

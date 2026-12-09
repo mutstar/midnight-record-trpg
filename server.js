@@ -170,7 +170,7 @@ function pushChat(room, player, text) {
     playerId: player.id,
     name: player.name,
     classId: player.classId,
-    className: G.CLASS_MAP[player.classId].name,
+    className: G.playerClassName(player),
     text: G.cleanMultiline(text, 240),
   };
   room.chat.push(msg);
@@ -311,6 +311,7 @@ io.on('connection', (socket) => {
       const character = G.buildCharacter({
         name: payload.playerName,
         classId: payload.classId,
+        customClass: payload.customClass,
         stats: payload.stats,
         specialty: payload.specialty,
       });
@@ -366,6 +367,7 @@ io.on('connection', (socket) => {
       const character = G.buildCharacter({
         name: payload.playerName,
         classId: payload.classId,
+        customClass: payload.customClass,
         stats: payload.stats,
         specialty: payload.specialty,
       });
@@ -388,7 +390,7 @@ io.on('connection', (socket) => {
         );
         toast(room, `후발 조사원 ${player.name} 합류 — 합류 보정이 적용되었습니다.`, 'ok');
       } else {
-        room.log.push(G.systemEntry(`${player.name} 님이 조사자로 합류했다. (${G.CLASS_MAP[player.classId].name})`, 'join'));
+        room.log.push(G.systemEntry(`${player.name} 님이 조사자로 합류했다. (${G.playerClassName(player)})`, 'join'));
       }
 
       socket.join(room.code);
@@ -450,6 +452,9 @@ io.on('connection', (socket) => {
     }
     const specialty = G.cleanText(payload.specialty, 90);
     if (specialty) player.specialty = specialty;
+    if (payload.customClass !== undefined) {
+      player.customClass = G.cleanText(String(payload.customClass || ''), 16);
+    }
     touchPlayer(player);
     touch(room);
     broadcast(room);
@@ -522,7 +527,7 @@ io.on('connection', (socket) => {
     const e = G.entry('action', {
       playerId: player.id,
       playerName: player.name,
-      className: G.CLASS_MAP[player.classId].name,
+      className: G.playerClassName(player),
       classIcon: G.CLASS_MAP[player.classId].icon,
       text,
       kind,

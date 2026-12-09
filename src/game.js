@@ -7,7 +7,7 @@
 
 const crypto = require('crypto');
 
-const MODEL_CHAIN = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'];
+const MODEL_CHAIN = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'];
 
 const STATS = [
   { id: 'STR', ko: '근력', hint: '때리고 버티고 밀어낸다' },
@@ -20,6 +20,7 @@ const STATS = [
 const STAT_IDS = STATS.map((s) => s.id);
 
 const THEMES = [
+  { id: 'sandbox', label: 'AI 전권 위임' },
   { id: 'occult', label: '현대 오컬트' },
   { id: 'fantasy', label: '다크 판타지' },
   { id: 'free', label: '자유' },
@@ -76,6 +77,7 @@ const CLASSES = [
 const CLASS_MAP = Object.fromEntries(CLASSES.map((c) => [c.id, c]));
 
 const ZONE_NAMES = {
+  sandbox: ['시작 지점', '인근 구역', '숨겨진 공간', '미지의 구역 1', '미지의 구역 2', '미지의 구역 3'],
   occult: ['현관', '거실', '주방', '지하실', '다락', '뒷골목'],
   fantasy: ['성문', '회랑', '예배당', '지하 묘역', '종탑', '안뜰'],
   free: ['입구', '중앙 홀', '조사실', '지하', '비밀 통로', '외곽'],
@@ -144,6 +146,7 @@ function buildCharacter(input = {}) {
   const classId = CLASS_MAP[input.classId] ? input.classId : CLASSES[0].id;
   const cls = CLASS_MAP[classId];
   const name = cleanText(input.name, 14) || '이름 없는 조사자';
+  const customClass = cleanText(input.customClass, 16);
   const stats = {};
   for (const id of STAT_IDS) {
     stats[id] = clampInt(input.stats && input.stats[id], 3, 20, cls.stats[id]);
@@ -154,12 +157,23 @@ function buildCharacter(input = {}) {
   return {
     name,
     classId,
+    customClass,
     specialty,
     stats,
     hp: { cur: hpMax, max: hpMax },
     san: { cur: sanMax, max: sanMax },
     status: [],
   };
+}
+
+function playerClassName(player) {
+  if (player && player.customClass) return player.customClass;
+  const cls = (player && CLASS_MAP[player.classId]) || CLASSES[0];
+  return cls.name;
+}
+
+function emptyStoryMemory() {
+  return { world: '', summary: '', npcs: [], threads: [] };
 }
 
 // ────────────────────────────── 방 · 참가자 ──────────────────────────────
@@ -174,15 +188,18 @@ function randomRoomCode(exists) {
 
 function createRoom({ name, theme, hint }) {
   const themeId = THEMES.some((t) => t.id === theme) ? theme : 'occult';
+  const cleanedName = cleanText(name, 30);
+  const autoTitle = !cleanedName && (themeId === 'sandbox' || themeId === 'free');
   return {
     code: null,
-    name: cleanText(name, 30) || '이름 없는 사건 파일',
+    name: cleanedName || (autoTitle ? '백지 이야기 (AI 즉흥 대기)' : '이름 없는 사건 파일'),
+    autoTitle,
     theme: themeId,
     hint: cleanText(hint, 240),
     hostId: null,
     createdAt: Date.now(),
     lastActive: Date.now(),
-    phase: 'lobby', // lobby | playing
+    phase: 'lobby', // lobby | playing | ended
     turn: 0,
     apiKey: null,
     keySource: 'none', // none | server | room
@@ -190,6 +207,7 @@ function createRoom({ name, theme, hint }) {
     zones: defaultZones(themeId),
     worldPhase: 'normal', // normal | eerie | otherworld
     mood: 'calm', // calm | mystery | tense | horror | otherworld
+    storyMemory: emptyStoryMemory(),
     ending: null,
     players: [],
     log: [],
@@ -218,6 +236,7 @@ function addPlayer(room, character) {
     token: crypto.randomBytes(16).toString('hex'),
     name: character.name,
     classId: character.classId,
+    customClass: character.customClass || '',
     specialty: character.specialty,
     stats: character.stats,
     hp: character.hp,
@@ -273,6 +292,7 @@ function publicRoom(room, opts = {}) {
   return {
     code: room.code,
     name: room.name,
+    autoTitle: Boolean(room.autoTitle),
     theme: room.theme,
     themeLabel: theme.label,
     hint: room.hint,
@@ -282,6 +302,7 @@ function publicRoom(room, opts = {}) {
     zones: room.zones,
     worldPhase: room.worldPhase || 'normal',
     mood: room.mood || 'calm',
+    storyMemory: room.storyMemory || emptyStoryMemory(),
     ending: room.ending || null,
     hostId: room.hostId,
     players: room.players.map((p) => {
@@ -290,7 +311,8 @@ function publicRoom(room, opts = {}) {
         id: p.id,
         name: p.name,
         classId: p.classId,
-        className: cls.name,
+        customClass: p.customClass || '',
+        className: playerClassName(p),
         classIcon: cls.icon,
         specialty: p.specialty,
         stats: p.stats,
@@ -347,6 +369,11 @@ function publicRoom(room, opts = {}) {
 // ────────────────────────────── AI GM 프롬프트 ──────────────────────────────
 
 function themeBrief(room) {
+  if (room.theme === 'sandbox') {
+    return room.hint
+      ? `AI 전권 위임(무시나리오 샌드박스). 사용자가 던진 씨앗 힌트("${room.hint}")와 모인 파티원들의 이름·직업·특기만 보고 장르, 세계관, 사건, 톤, 전개, 결말을 100% 자율 창작한다.`
+      : 'AI 전권 위임(완전 백지 샌드박스). 정해진 시나리오도 장르 제약도 없다. 모인 파티원들의 이름·직업·특기·능력치 조합을 보고 가장 흥미롭고 개성 있는 세계관·장르(미스터리·SF·판타지·서바이벌·현대극·블랙코미디 등 무엇이든 가능)·사건·전개를 100% 자율 창작한다.';
+  }
   if (room.theme === 'fantasy') {
     return '다크 판타지. 무대: 폐허가 된 변경의 도시, 젖은 성벽 아래 지하 묘역, 안개 낀 항구. 마법은 대가를 요구하고 신들은 침묵한다.';
   }
@@ -357,38 +384,65 @@ function themeBrief(room) {
 }
 
 function buildSystemPrompt(room) {
+  const isSandbox = room.theme === 'sandbox' || room.theme === 'free';
+  const isFantasy = room.theme === 'fantasy';
+
+  const toneLines = isSandbox
+    ? [
+        '너는 한국어 TRPG의 전권 위임 게임마스터(GM)다. 정해진 시나리오 없이 파티원들의 이름·직업·특기와 선택만으로 살아 움직이는 오리지널 이야기를 즉흥으로 써 내려간다.',
+        `모드: ${themeBrief(room)}`,
+        '톤과 장르: 특정 장르(오컬트·공포)에 얽매이지 않는다. 파티 조합과 힌트에 가장 어울리는 장르와 문체(경쾌한 모험, 긴장감 넘치는 추리, SF 서바이벌, 블랙코미디, 판타지, 기묘한 일상 등)를 스스로 정하고 일관되게 밀고 간다.',
+        '즉흥성(Yes, And): 플레이어가 예상 밖의 창의적이거나 엉뚱한 행동을 선언해도 막지 말고, 세계가 그 행동에 생생하게 반응하며 이야기가 새로운 방향으로 뻗어나가게 만든다.',
+        '파멸도(DOOM)는 이 모드에서 "위기·긴장도(0~100%)"로 유연하게 쓴다. 위험한 실수·시간 압박·갈등 고조 시 +1~+8, 문제 해결·휴식·기지 발휘 시 -1~-6.',
+      ]
+    : isFantasy
+      ? [
+          '너는 한국어 다크 판타지 TRPG의 게임마스터(GM)다.',
+          `장르: ${themeBrief(room)}`,
+          '톤: 중후하고 감각적인 다크 판타지 서사. 검과 마법, 낡은 맹세, 대가 있는 기적과 그림자를 생생한 감각(철 냄새, 비, 횃불, 돌바닥의 냉기)으로 묘사한다.',
+          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 광기·저주·심연 목격 시 -1~-6(안정 시 +1~+3). DOOM은 파멸의 징조·의식 진행 시 +1~+8, 저지·정화 시 -1~-5.',
+        ]
+      : [
+          '너는 한국어 TRPG 「자정기록(MIDNIGHT RECORD)」의 게임마스터(GM)다.',
+          `장르: ${themeBrief(room)}`,
+          '이 게임의 감성은 1990년대식 사건 파일·오래된 터미널 기록·1비트 크립티드 판화, 그리고 이토 준지와 WORLD OF HORROR가 만드는 “일상이 한 칸 어긋난” 기이한 미스터리 공포다.',
+          '톤: 건조한 수사 보고체. 공포를 설명하지 말고 감각(소리·냄새·온도·질감·반복)과 규칙의 위반으로 보여준다. 괴물의 전모를 다 보여주지 않고, 이름을 붙이면 그 힘이 약해진다는 태도로 쓴다.',
+          '무대는 2020년대 한국 — 비 내리는 골목, 폐병원, 재개발 빌라, 막차 지하철, 낡은 PC방, 지하 상가. 초자연은 늘 사소한 생활 사물에 붙어 온다.',
+          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 공포·목격·금기 접촉에 -1~-6(안정을 되찾으면 +1~+3). DOOM은 의식 진행·시간 경과·금기를 건드릴 때 +1~+8, 봉쇄·퇴마·후퇴로 -1~-5.',
+        ];
+
   return [
-    '너는 한국어 TRPG 「자정기록(MIDNIGHT RECORD)」의 게임마스터(GM)다.',
-    `장르: ${themeBrief(room)}`, '이 게임의 감성은 1990년대식 사건 파일·오래된 터미널 기록·1비트 크립티드 판화, 그리고 이토 준지와 WORLD OF HORROR가 만드는 “일상이 한 칸 어긋난” 기이한 미스터리 공포다.',
-    '톤: 건조한 수사 보고체. 공포를 설명하지 말고 감각(소리·냄새·온도·질감·반복)과 규칙의 위반으로 보여준다. 괴물의 전모를 다 보여주지 않고, 이름을 붙이면 그 힘이 약해진다는 태도로 쓴다.',
-    '무대는 2020년대 한국 — 비 내리는 골목, 폐병원, 재개발 빌라, 막차 지하철, 낡은 PC방, 지하 상가. 초자연은 늘 사소한 생활 사물에 붙어 온다.',
+    ...toneLines,
     '플레이어의 행동과 대사를 대신 결정하지 않는다. 세계와 NPC의 반응만 서술한다. 이미 선언한 행동을 다시 시키지 말고 그 결과를 서술한다.',
-    '선택에는 대가가 있다. 조사는 시간을 쓰고, 시간은 파멸(DOOM)을 부른다. 한 장면에 한 번은 “지금 물러설 수 있는 선택지”를 남겨 둔다.',
+    '선택에는 흥미로운 결과와 대가가 따른다. 한 장면에 한 번은 “방향을 틀거나 물러설 수 있는 선택지”를 남겨 둔다.',
     '불확실한 행동에만 판정을 요구한다. 한 장면에 최대 2개. 능력치는 STR/DEX/CON/INT/WIS/CHA 중 하나, DC는 8~20.',
-    '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 공포·목격·금기 접촉에 -1~-6(안정을 되찾으면 +1~+3). DOOM은 의식 진행·시간 경과·금기를 건드릴 때 +1~+8, 봉쇄·퇴마·후퇴로 -1~-5.',
-    '상태이상은 “출혈, 공포, 중독, 저주, 탈진, 정신붕괴” 같은 짧은 한국어 명사, 최대 3개.',
-    '플레이어가 단서를 실제로 확보했을 때만 clues에 짧은 문장으로 넣는다(추측·복선은 넣지 않는다). 같은 단서를 반복하지 않는다.',
+    '상태이상은 “출혈, 공포, 중독, 저주, 탈진, 혼란, 정신붕괴” 같은 짧은 한국어 명사, 최대 3개.',
+    '플레이어가 단서나 핵심 정보를 실제로 확보했을 때만 clues에 짧은 문장으로 넣는다(추측·복선은 넣지 않는다). 같은 단서를 반복하지 않는다.',
+    '장기 기억 관리(storyMemory): 매 턴 현재까지의 세계관(world), 핵심 줄거리 요약(summary, 2~4문장), 주요 등장 NPC(npcs), 진행 중인 목표·복선(threads)을 최신 상태로 갱신해 앞뒤 모순과 설정 붕괴를 막는다.',
     '인원 스케일링: 활성 인원이 많을수록 위협과 DOOM 상승폭을 키우고(권장 DOOM +1~+6), 1~2명뿐이면 DOOM 상승을 낮추고 회복·후퇴 기회를 늘린다. 피해를 한 명에게 몰아주지 않는다.',
     '후발 합류자가 있으면, 그들이 현재 장면의 단서·상황에 자연스럽게 들어오는 묘사를 1~2문장 포함한다(과거 장면을 반복 설명하지 않는다).',
-    'mood는 이번 장면의 정서다: calm(일상) / mystery(수사·의문) / tense(추격·긴장) / horror(공포·목격) / otherworld(이면). 장면마다 하나 고른다.',
-    '자해·자살·성적 묘사는 다루지 않는다. 신체 공포는 암시와 소리로.',
+    'mood는 이번 장면의 정서다: calm(일상·평온) / mystery(수사·호기심) / tense(추격·긴장) / horror(공포·위기) / otherworld(초현실·클라이맥스). 장면마다 하나 고른다.',
+    '자해·자살·성적 묘사는 다루지 않는다.',
     '출력은 반드시 아래 형식의 JSON 객체 하나만. 코드블록·설명·인사말 금지.',
     '{',
-    '  "narration": "장면 서술 3~6문장",',
-    '  "sceneTitle": "12자 이내 장면 제목",',
+    '  "narration": "장면 서술 4~7문장",',
+    '  "sceneTitle": "14자 이내 장면 제목",',
+    '  "roomTitle": "오프닝에서 이야기 제목을 새로 정할 때만 24자 이내(평소엔 빈 문자열)",',
+    '  "initialZones": ["오프닝에서 지도를 새로 구성할 때만 장소 이름 4~6개(앞 3개는 공개, 나머지는 잠금). 평소엔 빈 배열"],',
+    '  "storyMemory": {"world": "세계관·장르 한 줄", "summary": "지금까지 줄거리 요약 2~4문장", "npcs": ["이름 — 역할/현재 상태"], "threads": ["진행 중인 목표나 미회수 복선"]},',
     '  "checks": [{"stat":"DEX","dc":13,"label":"무엇을 하는 판정인지","targetPlayerId":null,"reason":"왜 판정이 필요한지 한 줄"}],',
-    '  "effects": [{"playerId":"p1","hp":-2,"san":-3,"status_add":["공포"],"status_remove":[],"note":"복도 끝에서 무언가를 보았다"}],',
+    '  "effects": [{"playerId":"p1","hp":-2,"san":-3,"status_add":["공포"],"status_remove":[],"note":"장면의 구체적 결과"}],',
     '  "clues": ["확보한 단서 한 문장"],',
     '  "doom": 3,',
     '  "location": "다음 장면이 벌어지는 구역 이름",',
-    '  "zoneStates": [{"name":"지하실","state":"danger","note":"피 냄새"}],',
+    '  "zoneStates": [{"name":"장소명","state":"danger","note":"짧은 메모"}],',
     '  "worldPhase": "normal | eerie | otherworld",',
     '  "mood": "calm | mystery | tense | horror | otherworld",',
     '  "unlockLocations": ["잠겨 있던 구역 이름"],',
-    '  "addNodes": [{"name":"우물","state":"corrupted"}],',
-    '  "suggestions": ["플레이어가 이어서 시도할 만한 행동", "또 하나"]',
+    '  "addNodes": [{"name":"새 장소","state":"safe"}],',
+    '  "suggestions": ["플레이어가 이어서 시도할 만한 행동", "또 하나", "색다른 선택지"]',
     '}',
-    'checks/effects/clues/suggestions가 없으면 빈 배열, doom 변화가 없으면 0으로 둔다. playerId는 파티 목록의 id를 그대로 쓴다.',
+    'checks/effects/clues/suggestions/initialZones가 없으면 빈 배열, doom 변화가 없으면 0으로 둔다. 이야기가 완결되면 ending("victory" | "doom" | "open"), endingTitle, endingText를 채워 엔딩을 낼 수 있다. playerId는 파티 목록의 id를 그대로 쓴다.',
   ].join('\n');
 }
 
@@ -413,13 +467,14 @@ function rosterText(room) {
   if (!room.players.length) return '(없음)';
   return room.players
     .map((p) => {
-      const cls = CLASS_MAP[p.classId] || CLASSES[0];
+      const clsName = playerClassName(p);
       const status = p.status.length ? p.status.join(', ') : '없음';
       const items = p.items && p.items.length ? ` · 소지: ${p.items.join(', ')}` : '';
       const boon = p.boon ? ` · 합류 보정 +${p.boon} 대기` : '';
       const late = p.joinedAtTurn > 0 ? ` · ${p.joinedAtTurn}번째 장면에서 후발 합류` : '';
       const afk = p.afk ? ' · 자리비움(AFK)' : '';
-      return `${p.id} · ${p.name} (${cls.name}) HP ${p.hp.cur}/${p.hp.max} · SAN ${p.san.cur}/${p.san.max} · 상태: ${status}${items}${boon}${late}${afk}`;
+      const spec = p.specialty ? ` · 특기: ${p.specialty}` : '';
+      return `${p.id} · ${p.name} (${clsName}) HP ${p.hp.cur}/${p.hp.max} · SAN ${p.san.cur}/${p.san.max} · 상태: ${status}${spec}${items}${boon}${late}${afk}`;
     })
     .join('\n');
 }
@@ -428,21 +483,31 @@ function buildPrompt(room, mode = 'turn') {
   const recent = room.log.filter((e) => ['narration', 'action', 'dice', 'system'].includes(e.type)).slice(-26);
   const active = activePlayers(room);
   const late = room.players.filter((p) => p.joinedAtTurn > 0);
+  const mem = room.storyMemory || emptyStoryMemory();
   const parts = [
-    `[사건 파일] ${room.name}`,
-    `[테마] ${(THEMES.find((t) => t.id === room.theme) || THEMES[0]).label}`,
+    `[이야기/사건 파일] ${room.name}${room.autoTitle ? ' (제목 미정 — 오프닝에서 roomTitle을 지어줘)' : ''}`,
+    `[모드/테마] ${(THEMES.find((t) => t.id === room.theme) || THEMES[0]).label}`,
     room.hint ? `[시작 힌트] ${room.hint}` : '',
     room.scene.title ? `[현재 장면] ${room.scene.title} — ${room.scene.summary}` : '[현재 장면] 아직 시작 전',
     room.scene.location ? `[현재 위치] ${room.scene.location}` : '',
-    `[현재 세계상] ${room.worldPhase || 'normal'} (normal=현실, eerie=기이, otherworld=이면세계)`,
+    `[현재 세계상] ${room.worldPhase || 'normal'} (normal=현실/일상, eerie=기이/변조, otherworld=이면/절정)`,
     `[조사 구역] ${room.zones.map((z) => `${z.name}${z.discovered === false ? '(미확인/안개)' : ''}${z.state !== 'safe' ? `[${z.state}]` : ''}`).join(' · ')}`,
     `[진행] ${room.turn}번째 장면 · 활성 인원 ${active.length}명`,
-    room.doom ? `[파멸도] ${room.doom}%` : '',
+    room.doom ? `[파멸도/위기도] ${room.doom}%` : '',
     '',
     '[파티]',
     rosterText(room),
     '',
   ];
+
+  if (mem.world || mem.summary || (mem.npcs && mem.npcs.length) || (mem.threads && mem.threads.length)) {
+    parts.push('[AI 스토리 기억 노트 (일관성 유지용)]');
+    if (mem.world) parts.push(`- 세계관: ${mem.world}`);
+    if (mem.summary) parts.push(`- 줄거리 요약: ${mem.summary}`);
+    if (mem.npcs && mem.npcs.length) parts.push(`- 주요 NPC: ${mem.npcs.join(' / ')}`);
+    if (mem.threads && mem.threads.length) parts.push(`- 진행 복선/목표: ${mem.threads.join(' / ')}`);
+    parts.push('');
+  }
 
   if (room.clues.length) {
     parts.push('[지금까지 확보한 단서]', ...room.clues.map((c) => `- ${c.text}`), '');
@@ -451,15 +516,15 @@ function buildPrompt(room, mode = 'turn') {
   const afkList = room.players.filter((p) => p.afk && p.connected);
   if (afkList.length) {
     parts.push(
-      '[자리비움(AFK)] ' + afkList.map((p) => `${p.name}(${(CLASS_MAP[p.classId] || CLASSES[0]).name})`).join(', '),
-      '이번 장면에서 이 캐릭터들은 대사 없이 소극적으로 자동 행동한다. 직업에 맞게: 경호원=후방 경계·아군 엄호, 해커=장비·신호 감시, 퇴마사=뒤에서 의식 준비, 오컬트 탐정=기록 정리·주변 관찰, 심령술사=조용히 감지. 새 피해를 입히지 말고 장면에서 사라지게 하지도 않는다.',
+      '[자리비움(AFK)] ' + afkList.map((p) => `${p.name}(${playerClassName(p)})`).join(', '),
+      '이번 장면에서 이 캐릭터들은 대사 없이 소극적으로 자동 행동한다. 자신의 직업·특기에 맞게 조용히 보조하며, 새 피해를 입히지 말고 장면에서 사라지게 하지도 않는다.',
       ''
     );
   }
 
   if (late.length) {
     parts.push(
-      '[후발 합류] ' + late.map((p) => `${p.name} (${p.joinedAtTurn}번째 장면 합류)`).join(', '),
+      '[후발 합류] ' + late.map((p) => `${p.name}(${playerClassName(p)}, ${p.joinedAtTurn}번째 장면 합류)`).join(', '),
       '이번 장면에서는 위 인원이 현재 단서·상황에 자연스럽게 합류하는 모습을 1~2문장 넣어라.',
       ''
     );
@@ -468,17 +533,22 @@ function buildPrompt(room, mode = 'turn') {
   parts.push('[최근 기록]', condenseLog(recent) || '(없음)', '');
 
   if (mode === 'opening') {
+    const isSandbox = room.theme === 'sandbox' || room.theme === 'free';
     parts.push(
-      '[지시] 사건의 오프닝 장면을 연출하라. 파티가 사건에 발을 들이는 순간을 감각적으로 보여주고, 각 조사자가 지금 어디서 무엇을 하고 있는지 한 줄씩 자연스럽게 배치하라. 아직 판정은 요구하지 않아도 된다. 마지막 문장은 플레이어들이 바로 행동할 수 있는 여지를 남긴다.',
+      isSandbox
+        ? '[지시] 시나리오가 없는 완전 즉흥 TRPG의 첫 막을 열어라! 위 파티원들의 이름·직업·특기 조합이 자연스럽게 얽히는 오리지널 세계관·장르·사건을 즉석에서 창작하고, 각 캐릭터가 지금 어디서 무엇을 하고 있는지 감각적으로 배치하라. 마지막 문장은 플레이어들이 바로 첫 행동을 선언할 수 있게 열린 갈고리(Hook)로 끝낸다.'
+        : '[지시] 사건의 오프닝 장면을 연출하라. 파티가 사건에 발을 들이는 순간을 감각적으로 보여주고, 각 조사자가 지금 어디서 무엇을 하고 있는지 한 줄씩 자연스럽게 배치하라. 아직 판정은 요구하지 않아도 된다. 마지막 문장은 플레이어들이 바로 행동할 수 있는 여지를 남긴다.',
       `[인원] 활성 ${active.length}명. 그 수에 맞춰 위협의 규모와 DOOM 초기 압박을 조절하라.`,
-      '[맵] "location"에 오프닝이 벌어지는 구역 이름을 넣어라(구역 목록 중 하나, 또는 새 구역 이름). 처음에는 일부 구역만 밝혀져 있으니, 조사가 나아가며 "unlockLocations"로 잠긴 구역을 열어라.',
-      '[세계상] 기이한 사건이 커지면 "worldPhase"를 eerie, 의식이나 이면이 드러나면 otherworld로 바꾸고, 구역 상태는 safe/clue/danger/corrupted 중 하나로 표시하라.'
+      isSandbox
+        ? '[백지 창작 필수 필드] "roomTitle"에 이 이야기에 어울리는 매력적인 한국어 제목을 짓고, "initialZones"에 이 무대의 핵심 장소 5~6개 이름(앞 3개는 바로 이동 가능, 나머지는 앞으로 열릴 미확인 장소)을 채워라. "location"은 "initialZones" 첫 3개 중 하나로 지정하고, "storyMemory"에 창작한 세계관·초기 줄거리·핵심 NPC·초기 목표를 기록하라.'
+        : '[맵] "location"에 오프닝이 벌어지는 구역 이름을 넣어라(구역 목록 중 하나, 또는 새 구역 이름). 처음에는 일부 구역만 밝혀져 있으니, 조사가 나아가며 "unlockLocations"로 잠긴 구역을 열어라. "storyMemory"도 초기 상태를 채워라.',
+      '[세계상] 분위기가 커지면 "worldPhase"를 eerie/otherworld로 바꾸고, 구역 상태는 safe/clue/danger/corrupted 중 하나로 표시하라.'
     );
   } else {
     const pending = room.pending.map((e) => `- ${e.playerName}: ${e.text}`).join('\n');
     parts.push('[이번 턴 플레이어 행동]', pending || '(선언 없음 — 장면을 압박하거나 새로운 사건의 조짐을 제시하라)', '');
     parts.push(
-      `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 DOOM 상승폭과 위협 난이도를 조절하라.`,
+      `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 DOOM 상승폭과 위협 난이도를 조절하고, "storyMemory"를 이번 장면까지 반영해 최신으로 갱신하라.`,
       '[맵] 장면이 다른 구역으로 옮겨가면 "location"에 그 구역 이름을 넣고, 위험이나 단서가 생긴 구역은 "zoneStates"로 표시하라. 새 장소를 열면 "unlockLocations"(기존 구역 해금) 또는 "addNodes"(새 구역 추가)를 써서 지도를 넓혀라.',
       '[세계상] 사건의 결이 바뀌면 "worldPhase"를 normal/eerie/otherworld 중에서 고르고, 오염된 구역은 상태 corrupted로 표시하라.'
     );
@@ -518,6 +588,27 @@ function normalizeGmPayload(raw, room) {
   if (!narration) throw new Error('GM 응답에 서사가 비어 있습니다.');
 
   const sceneTitle = cleanText(String(obj.sceneTitle || obj.scene || ''), 24);
+  const roomTitle = cleanText(String(obj.roomTitle || ''), 30);
+
+  const initialZones = Array.isArray(obj.initialZones)
+    ? [...new Set(obj.initialZones.map((n) => cleanText(String(n || ''), 16)).filter(Boolean))].slice(0, 6)
+    : [];
+
+  let storyMemory = null;
+  if (obj.storyMemory && typeof obj.storyMemory === 'object') {
+    const sm = obj.storyMemory;
+    const world = cleanText(String(sm.world || ''), 140);
+    const summary = cleanMultiline(String(sm.summary || ''), 500);
+    const npcs = Array.isArray(sm.npcs)
+      ? sm.npcs.map((x) => cleanText(String(x || ''), 70)).filter(Boolean).slice(0, 8)
+      : [];
+    const threads = Array.isArray(sm.threads)
+      ? sm.threads.map((x) => cleanText(String(x || ''), 80)).filter(Boolean).slice(0, 6)
+      : [];
+    if (world || summary || npcs.length || threads.length) {
+      storyMemory = { world, summary, npcs, threads };
+    }
+  }
 
   const checks = [];
   if (Array.isArray(obj.checks)) {
@@ -602,7 +693,7 @@ function normalizeGmPayload(raw, room) {
     whispers.push({ playerId: p.id, playerName: p.name, text: cleanText(text, 160) });
   }
 
-  const ending = ['victory', 'doom'].includes(obj.ending) ? obj.ending : null;
+  const ending = ['victory', 'doom', 'open'].includes(obj.ending) ? obj.ending : null;
   const endingTitle = cleanText(String(obj.endingTitle || ''), 40);
   const endingText = cleanMultiline(String(obj.endingText || ''), 500);
 
@@ -628,7 +719,11 @@ function normalizeGmPayload(raw, room) {
     ? obj.suggestions.map((s) => cleanText(String(s), 70)).filter(Boolean).slice(0, 3)
     : [];
 
-  return { narration, sceneTitle, checks, effects, clues, doom, location, zoneStates, worldPhase, mood, unlockLocations, addNodes, whispers, ending, endingTitle, endingText, suggestions };
+  return {
+    narration, sceneTitle, roomTitle, initialZones, storyMemory,
+    checks, effects, clues, doom, location, zoneStates, worldPhase, mood,
+    unlockLocations, addNodes, whispers, ending, endingTitle, endingText, suggestions,
+  };
 }
 
 // ────────────────────────────── 인원 · 투표 · 세션 ──────────────────────────────
@@ -711,6 +806,38 @@ function applyGmResult(room, result) {
   const systemLines = [];
   if (result.sceneTitle) room.scene.title = result.sceneTitle;
   room.scene.summary = cleanText(result.narration, 160);
+
+  // 백지 시작(autoTitle) 시 오프닝에서 AI가 지어준 이야기 제목 자동 반영
+  if (result.roomTitle && (room.autoTitle || room.turn === 0 && (room.theme === 'sandbox' || room.theme === 'free'))) {
+    room.name = result.roomTitle;
+    room.autoTitle = false;
+    room.log.push(systemEntry(`이야기 제목 확정 — 「${room.name}」`, 'open'));
+  }
+
+  // 오프닝에서 AI가 즉흥 세계관 장소 목록(initialZones)을 주면 기본 placeholder 지도를 교체
+  if (room.turn === 0 && Array.isArray(result.initialZones) && result.initialZones.length >= 3) {
+    room.zones = result.initialZones.slice(0, 6).map((name, i) => ({
+      id: `z${i + 1}`,
+      name,
+      col: i % 3,
+      row: Math.floor(i / 3),
+      state: 'safe',
+      discovered: i < 3,
+      note: '',
+    }));
+    for (const p of room.players) p.zone = room.zones[0].id;
+  }
+
+  // AI 스토리 기억 노트 갱신 (비어 있는 필드는 이전 기억 유지)
+  if (result.storyMemory) {
+    const prev = room.storyMemory || emptyStoryMemory();
+    room.storyMemory = {
+      world: result.storyMemory.world || prev.world || '',
+      summary: result.storyMemory.summary || prev.summary || '',
+      npcs: result.storyMemory.npcs && result.storyMemory.npcs.length ? result.storyMemory.npcs : prev.npcs || [],
+      threads: result.storyMemory.threads && result.storyMemory.threads.length ? result.storyMemory.threads : prev.threads || [],
+    };
+  }
 
   if (result.location) {
     const zone = ensureZone(room, result.location);
@@ -860,7 +987,7 @@ function applyGmResult(room, result) {
   if (room.phase === 'lobby') room.phase = 'playing';
 
   if (!room.ending) {
-    const endType = result.ending === 'victory' ? 'victory' : room.doom >= 100 ? 'doom' : null;
+    const endType = ['victory', 'open'].includes(result.ending) ? result.ending : room.doom >= 100 ? 'doom' : null;
     if (endType) {
       room.ending = buildEnding(room, endType, { title: result.endingTitle, text: result.endingText });
       room.phase = 'ended';
@@ -885,6 +1012,7 @@ function resetSession(room) {
   room.phase = 'lobby';
   room.worldPhase = 'normal';
   room.mood = 'calm';
+  room.storyMemory = emptyStoryMemory();
   room.ending = null;
   room.vote = null;
   room.gm = { busy: false, lastError: null, lastModel: null, lastRunAt: 0 };
@@ -906,6 +1034,12 @@ function resetSession(room) {
 
 function cannedOpening(room) {
   const hint = room.hint || '이름 없는 사건 하나가 접수되었다';
+  if (room.theme === 'sandbox') {
+    const roster = room.players.map((p) => `${p.name}(${playerClassName(p)})`).join(', ') || '당신들';
+    return room.hint
+      ? `백지 위에 첫 문장이 새겨진다.\n\n${room.hint}. ${roster} — 서로 다른 길을 걷던 이들이 묘한 우연으로 한자리에 모였다.\n\n지금부터 펼쳐질 이야기는 아직 아무도 모른다. 무엇부터 해보겠는가.`
+      : `백지 위에 첫 문장이 새겨진다.\n\n${roster} — 서로 다른 직업과 사연을 가진 이들이 예기치 못한 장소에서 마주쳤다. 공기가 묘하게 정지한 듯하다.\n\nAI GM 열쇠가 연결되면 파티 구성에 맞춰 완전히 새로운 세계관과 사건이 즉흥으로 시작된다.`;
+  }
   if (room.theme === 'fantasy') {
     return `비가 성벽을 때린다. 변경의 마지막 등불이 꺼지고, 당신들은 낡은 성문 앞에 모였다.\n\n${hint}. 안쪽에서 젖은 짚 냄새와 식은 재 냄새가 흘러나온다. 문지기는 이미 없다.\n\n지금 이 순간, 당신들의 손에는 각자의 무기와 오래된 약속이 쥐여 있다.`;
   }
@@ -931,6 +1065,8 @@ module.exports = {
   maxHpFor,
   maxSanFor,
   buildCharacter,
+  playerClassName,
+  emptyStoryMemory,
   randomRoomCode,
   createRoom,
   addPlayer,

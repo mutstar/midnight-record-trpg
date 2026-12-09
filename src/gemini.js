@@ -47,7 +47,7 @@ async function callOnce(apiKey, model, system, user) {
         generationConfig: {
           temperature: 0.95,
           topP: 0.95,
-          maxOutputTokens: 2048,
+          maxOutputTokens: 4096,
           responseMimeType: 'application/json',
         },
       }),

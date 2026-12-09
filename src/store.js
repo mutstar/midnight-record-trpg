@@ -33,6 +33,7 @@ function serializeRoom(room) {
     savedAt: Date.now(),
     code: room.code,
     name: room.name,
+    autoTitle: Boolean(room.autoTitle),
     theme: room.theme,
     hint: room.hint || '',
     hostId: room.hostId || null,
@@ -44,6 +45,14 @@ function serializeRoom(room) {
     zones: Array.isArray(room.zones) ? room.zones.map((z) => ({ ...z })) : [],
     worldPhase: room.worldPhase || 'normal',
     mood: room.mood || 'calm',
+    storyMemory: room.storyMemory
+      ? {
+          world: room.storyMemory.world || '',
+          summary: room.storyMemory.summary || '',
+          npcs: Array.isArray(room.storyMemory.npcs) ? [...room.storyMemory.npcs] : [],
+          threads: Array.isArray(room.storyMemory.threads) ? [...room.storyMemory.threads] : [],
+        }
+      : { world: '', summary: '', npcs: [], threads: [] },
     ending: room.ending ? { ...room.ending } : null,
     players: Array.isArray(room.players)
       ? room.players.map((p) => ({
@@ -51,6 +60,7 @@ function serializeRoom(room) {
           token: p.token,
           name: p.name,
           classId: p.classId,
+          customClass: p.customClass || '',
           specialty: p.specialty,
           stats: p.stats ? { ...p.stats } : {},
           hp: p.hp ? { cur: p.hp.cur, max: p.hp.max } : { cur: 10, max: 10 },
@@ -85,6 +95,7 @@ function hydrateRoom(raw, { serverKey = false } = {}) {
   return {
     code: String(raw.code),
     name: String(raw.name || '이름 없는 사건 파일'),
+    autoTitle: Boolean(raw.autoTitle),
     theme: String(raw.theme || 'occult'),
     hint: String(raw.hint || ''),
     hostId: raw.hostId || (raw.players[0] ? raw.players[0].id : null),
@@ -101,12 +112,21 @@ function hydrateRoom(raw, { serverKey = false } = {}) {
     zones: Array.isArray(raw.zones) ? raw.zones.map((z) => ({ ...z })) : [],
     worldPhase: raw.worldPhase || 'normal',
     mood: raw.mood || 'calm',
+    storyMemory: raw.storyMemory && typeof raw.storyMemory === 'object'
+      ? {
+          world: String(raw.storyMemory.world || ''),
+          summary: String(raw.storyMemory.summary || ''),
+          npcs: Array.isArray(raw.storyMemory.npcs) ? [...raw.storyMemory.npcs] : [],
+          threads: Array.isArray(raw.storyMemory.threads) ? [...raw.storyMemory.threads] : [],
+        }
+      : { world: '', summary: '', npcs: [], threads: [] },
     ending: raw.ending && typeof raw.ending === 'object' ? { ...raw.ending } : null,
     players: raw.players.map((p) => ({
       id: p.id,
       token: p.token,
       name: p.name,
       classId: p.classId,
+      customClass: String(p.customClass || ''),
       specialty: p.specialty,
       stats: p.stats ? { ...p.stats } : {},
       hp: p.hp ? { cur: Number(p.hp.cur) || 0, max: Number(p.hp.max) || 10 } : { cur: 10, max: 10 },

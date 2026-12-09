@@ -549,13 +549,31 @@
         });
         seg.classList.add('is-active');
         seg.setAttribute('aria-checked', 'true');
+        const mode = seg.dataset.theme;
+        const nameInput = $('#create-room-name');
+        const hintInput = $('#create-hint');
+        if (mode === 'sandbox') {
+          nameInput.placeholder = '비워두면 파티 구성을 보고 AI가 제목·세계관까지 창작합니다';
+          hintInput.placeholder = '아무것도 적지 않아도 됩니다! 파티원들의 이름·직업만 보고 AI가 세계관과 첫 장면을 즉흥으로 만듭니다.';
+        } else if (mode === 'fantasy') {
+          nameInput.placeholder = '예: 재의 종탑 아래 (비워도 가능)';
+          hintInput.placeholder = '다크 판타지 도입 힌트를 적거나 비워두면 기본 오프닝으로 시작합니다.';
+        } else {
+          nameInput.placeholder = '예: 3호선 막차의 승객';
+          hintInput.placeholder = 'AI GM이 이 문장에서 사건을 엽니다. 비워두면 기본 오프닝으로 시작합니다.';
+        }
       });
     });
 
     $$('#hint-chips .chip').forEach((chip) => {
       chip.addEventListener('click', () => {
         const hint = $('#create-hint');
-        hint.value = chip.dataset.hint;
+        hint.value = chip.dataset.hint || '';
+        if (!chip.dataset.hint) {
+          $('#create-room-name').value = '';
+          const sb = $('#create-theme .seg[data-theme="sandbox"]');
+          if (sb) sb.click();
+        }
         hint.focus();
       });
     });
@@ -575,10 +593,11 @@
       const themeBtn = $('#create-theme .seg.is-active');
       const res = await emitAck('lobby:create', {
         roomName: $('#create-room-name').value.trim(),
-        theme: themeBtn ? themeBtn.dataset.theme : 'occult',
+        theme: themeBtn ? themeBtn.dataset.theme : 'sandbox',
         hint: $('#create-hint').value.trim(),
         playerName,
         classId: state.selectedClass,
+        customClass: ($('#create-custom-class') && $('#create-custom-class').value.trim()) || '',
         stats: state.createStats,
         specialty: $('#create-specialty').value.trim(),
         apiKey: $('#create-key').value.trim(),
@@ -601,7 +620,12 @@
       const btn = $('#btn-join');
       btn.disabled = true;
       btn.textContent = '합류하는 중…';
-      const res = await emitAck('room:join', { code, playerName, classId: $('#join-class').value });
+      const res = await emitAck('room:join', {
+        code,
+        playerName,
+        classId: $('#join-class').value,
+        customClass: ($('#join-custom-class') && $('#join-custom-class').value.trim()) || '',
+      });
       btn.disabled = false;
       btn.textContent = '합류하기';
       if (!res || !res.ok) return showFormError('join', (res && res.error) || '입장하지 못했습니다.');
@@ -709,6 +733,7 @@
     renderParty(room);
     renderDoom(room);
     renderClues(room);
+    renderMemory(room);
     renderVote(room);
     renderMap(room);
     maybeShowEnding(room);
@@ -795,6 +820,33 @@
     list.innerHTML = clues
       .map((c) => `<div class="clue-item"><b>CLUE ${String(c.id || '').replace('cl', '#')} · ${c.turn != null ? `${c.turn}장면` : ''}</b>${esc(c.text)}</div>`)
       .join('');
+  }
+
+  function renderMemory(room) {
+    const box = $('#memory-box');
+    const body = $('#memory-body');
+    const cnt = $('#memory-count');
+    if (!box || !body) return;
+    const mem = room.storyMemory || {};
+    const hasAny = Boolean(mem.world || mem.summary || (mem.npcs && mem.npcs.length) || (mem.threads && mem.threads.length));
+    if (cnt) {
+      const items = (mem.npcs ? mem.npcs.length : 0) + (mem.threads ? mem.threads.length : 0);
+      cnt.textContent = hasAny ? (items ? `${items}` : '기록됨') : '대기';
+    }
+    if (!hasAny) {
+      body.innerHTML = '<p class="clue-empty">이야기가 시작되면 AI GM이 세계관·줄거리·NPC·복선을 자동 정리합니다.</p>';
+      return;
+    }
+    const parts = [];
+    if (mem.world) parts.push(`<div class="mem-sec"><b>세계관</b><p>${esc(mem.world)}</p></div>`);
+    if (mem.summary) parts.push(`<div class="mem-sec"><b>줄거리</b><p>${esc(mem.summary)}</p></div>`);
+    if (mem.npcs && mem.npcs.length) {
+      parts.push(`<div class="mem-sec"><b>주요 NPC</b><ul>${mem.npcs.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>`);
+    }
+    if (mem.threads && mem.threads.length) {
+      parts.push(`<div class="mem-sec"><b>목표 · 복선</b><ul>${mem.threads.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`);
+    }
+    body.innerHTML = parts.join('');
   }
 
   function renderVote(room) {
@@ -1507,7 +1559,13 @@
       </label>
       ${keySection}
       <p class="modal-note">모델 폴백 순서: ${room.modelChain.map((m) => esc(m)).join(' → ')}. 앞 모델이 지원되지 않으면 자동으로 다음 모델을 씁니다.</p>
-      <p class="modal-note">이 방의 상태(기록·HP·키)는 서버 메모리에만 있고, 마지막 접속 후 6시간이 지나면 사라집니다.</p>
+      <p class="modal-note">${
+        state.persistence === 'upstash'
+          ? `이 방의 상태(기록·캐릭터·스토리 노트)는 클라우드에 자동 저장되어 서버가 잠들어도 최대 ${state.roomTtlDays}일간 이어할 수 있습니다. (방장 개인 키는 메모리에만 유지)`
+          : state.persistence === 'file'
+            ? `이 방의 상태는 로컬 저장소에 자동 백업되어 재시작 후에도 최대 ${state.roomTtlDays}일간 이어할 수 있습니다.`
+            : '이 방의 상태는 현재 서버 메모리에만 보관됩니다.'
+      }</p>
       <div class="modal-actions">
         <button class="btn btn-ghost" id="modal-done">닫기</button>
       </div>
@@ -1563,6 +1621,10 @@
         <span class="field-label">이름</span>
         <input id="edit-name" type="text" maxlength="14" value="${esc(me.name)}" />
       </label>
+      <label class="field">
+        <span class="field-label">자유 직업명 <em>(선택 — 비우면 기본 직업명 사용)</em></span>
+        <input id="edit-custom-class" type="text" maxlength="16" value="${esc(me.customClass || '')}" placeholder="${esc(me.className)}" />
+      </label>
       <div class="field">
         <div class="field-label-row">
           <span class="field-label">능력치 <em>합계 75 이하</em></span>
@@ -1574,7 +1636,7 @@
         <span class="field-label">고유 특기</span>
         <input id="edit-specialty" type="text" maxlength="90" value="${esc(me.specialty)}" />
       </label>
-      <p class="modal-note">HP 최대치는 건강(CON) 수정치로 자동 계산됩니다. 직업·클래스는 바꿀 수 없습니다(${esc(me.className)}).</p>
+      <p class="modal-note">HP 최대치는 건강(CON) 수정치로 자동 계산되며, 자유 직업명은 언제든 바꿀 수 있습니다.</p>
       <div class="modal-actions">
         <button class="btn btn-primary" id="save-char">저장</button>
       </div>
@@ -1618,6 +1680,7 @@
     $('#save-char').addEventListener('click', async () => {
       const res = await emitAck('char:update', {
         name: $('#edit-name').value.trim(),
+        customClass: ($('#edit-custom-class') && $('#edit-custom-class').value.trim()) || '',
         stats: draft,
         specialty: $('#edit-specialty').value.trim(),
       });
@@ -1806,7 +1869,7 @@
   function buildEndingText(e) {
     const lines = [];
     lines.push(`■ 자정기록 사건 종결 보고서 — ${e.title}`);
-    lines.push(`판정: ${e.type === 'victory' ? '해결(VICTORY)' : '파멸(DOOM)'} · 장면 ${e.turns} · 파멸도 ${e.doom}%`);
+    lines.push(`판정: ${e.type === 'victory' ? '해결(VICTORY)' : e.type === 'open' ? '열린 결말(OPEN)' : '파멸(DOOM)'} · 장면 ${e.turns} · 파멸도 ${e.doom}%`);
     lines.push('');
     if (e.summary) lines.push(e.summary, '');
     lines.push(`생존자: ${e.survivors.length ? e.survivors.join(', ') : '없음'}`);
@@ -1829,7 +1892,7 @@
     openModal('사건 종결 보고서', `
       <div class="ending-card ${e.type}">
         <div class="end-head">
-          <span class="end-stamp">${e.type === 'victory' ? 'CASE CLOSED' : 'DOOM'}</span>
+          <span class="end-stamp">${e.type === 'victory' ? 'CASE CLOSED' : e.type === 'open' ? 'EPILOGUE' : 'DOOM'}</span>
           <span class="end-id">${esc(String(e.id || '').toUpperCase())}</span>
         </div>
         <h4 class="end-title">${esc(e.title)}</h4>
