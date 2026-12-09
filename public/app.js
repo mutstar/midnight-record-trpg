@@ -87,6 +87,13 @@
       tick() {
         tone({ freq: 170 + Math.random() * 140, dur: 0.03, vol: 0.022 });
       },
+      clack(power = 1) {
+        const p = Math.max(0.15, Math.min(1, power));
+        const baseFreq = 680 + Math.random() * 320;
+        tone({ freq: baseFreq, to: baseFreq * 0.42, dur: 0.045, type: 'triangle', vol: 0.055 * p });
+        tone({ freq: baseFreq * 1.9, to: baseFreq * 0.9, dur: 0.028, type: 'sine', vol: 0.028 * p });
+        noise({ dur: 0.055, vol: 0.045 * p, filter: 2200 + Math.random() * 900 });
+      },
       crit() {
         [523, 659, 784, 1046].forEach((f, i) => tone({ freq: f, dur: 0.16, vol: 0.05, delay: i * 0.1 }));
         noise({ dur: 0.3, vol: 0.025, filter: 3200, delay: 0.05 });
@@ -494,13 +501,13 @@
     tray.innerHTML = `
       <button class="die-btn die-2d10" id="btn-roll-2d10" type="button" aria-label="2d10 주사위 굴리기">
         <span class="die-pair">
-          <span class="die-shape">${dieSvg(10)}</span>
+          <span class="die-shape">${dieSvg(20)}</span>
           <span class="die-plus">+</span>
-          <span class="die-shape">${dieSvg(10)}</span>
+          <span class="die-shape">${dieSvg(20)}</span>
         </span>
         <span class="die-2d10-copy">
           <strong>2d10 굴리기</strong>
-          <em>10면체 2개 · 합 2~20 (10+10 대성공 · 1+1 대실패)</em>
+          <em>20면체 2개(1~10) · 합 2~20 (10+10 대성공)</em>
         </span>
       </button>`;
   }
@@ -1773,71 +1780,314 @@
     state.diceBusy = false;
   }
 
+  // ───────────────────────── 3D 정20면체 물리 주사위 엔진 ─────────────────────────
+
+  const ICO = (() => {
+    const t = (1 + Math.sqrt(5)) / 2;
+    const rawV = [
+      [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+      [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+      [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1],
+    ].map(([x, y, z]) => {
+      const l = Math.hypot(x, y, z);
+      return [x / l, y / l, z / l];
+    });
+    const rawF = [
+      [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+      [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+      [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    ];
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const cross = (a, b) => [
+      a[1] * b[2] - a[2] * b[1],
+      a[2] * b[0] - a[0] * b[2],
+      a[0] * b[1] - a[1] * b[0],
+    ];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const norm = (a) => {
+      const l = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    };
+
+    // face 0이 정면(+Z)을 보고 꼭짓점이 위(-Y)를 향하도록 기저 정렬
+    const f0 = rawF[0];
+    const p0 = rawV[f0[0]];
+    const p1 = rawV[f0[1]];
+    const p2 = rawV[f0[2]];
+    const ctr0 = [(p0[0] + p1[0] + p2[0]) / 3, (p0[1] + p1[1] + p2[1]) / 3, (p0[2] + p1[2] + p2[2]) / 3];
+    const zAxis = norm(ctr0);
+    let xAxis = norm(sub(p1, p0));
+    let yAxis = norm(cross(zAxis, xAxis));
+    // 캔버스에서 위쪽은 -Y: 꼭짓점 p2가 위(-Y)로 오도록 정렬
+    if (dot(sub(p2, ctr0), yAxis) > 0) {
+      xAxis = [-xAxis[0], -xAxis[1], -xAxis[2]];
+      yAxis = [-yAxis[0], -yAxis[1], -yAxis[2]];
+    }
+    const verts = rawV.map((v) => [dot(v, xAxis), dot(v, yAxis), dot(v, zAxis)]);
+    return { verts, faces: rawF };
+  })();
+
+  function rotPoint(v, rx, ry, rz) {
+    let [x, y, z] = v;
+    const cx = Math.cos(rx), sx = Math.sin(rx);
+    let y1 = y * cx - z * sx;
+    let z1 = y * sx + z * cx;
+    y = y1; z = z1;
+    const cy = Math.cos(ry), sy = Math.sin(ry);
+    let x2 = x * cy + z * sy;
+    let z2 = -x * sy + z * cy;
+    x = x2; z = z2;
+    const cz = Math.cos(rz), sz = Math.sin(rz);
+    return [x * cz - y * sz, x * sz + y * cz, z];
+  }
+
+  function makeFaceLabels(targetVal, maxNum) {
+    // 20면체 각 면에 1~10(또는 1~maxNum) 숫자를 고르게 배치, 0번 면 = 실제 굴림 결과
+    const pool = [];
+    for (let i = 1; i <= maxNum; i += 1) pool.push(i);
+    if (maxNum <= 10) {
+      for (let i = 1; i <= maxNum; i += 1) pool.push(i);
+    }
+    const idx = pool.indexOf(targetVal);
+    if (idx !== -1) pool.splice(idx, 1);
+    const out = [targetVal];
+    let s = targetVal * 7 + 3;
+    while (out.length < 20) {
+      s = (s * 11 + 5) % Math.max(1, pool.length);
+      out.push(pool.length ? pool.splice(s, 1)[0] : ((out.length % maxNum) + 1));
+    }
+    return out;
+  }
+
+  function bounceAltitude(p) {
+    if (p < 0.36) return Math.sin((p / 0.36) * Math.PI) * 126;
+    if (p < 0.64) return Math.sin(((p - 0.36) / 0.28) * Math.PI) * 54;
+    if (p < 0.82) return Math.sin(((p - 0.64) / 0.18) * Math.PI) * 18;
+    return 0;
+  }
+
+  function dicePalette(isLight, crit, fumble) {
+    if (crit) {
+      return isLight
+        ? { base: [242, 206, 118], hi: [255, 246, 205], edge: 'rgba(148, 95, 10, 0.85)', ink: '#4a2e00', glow: 'rgba(217, 155, 20, 0.35)', spark: '#d97706', shadow: 'rgba(74, 46, 0, 0.24)' }
+        : { base: [198, 152, 54], hi: [255, 240, 184], edge: 'rgba(255, 232, 160, 0.92)', ink: '#fffaf0', glow: 'rgba(245, 198, 86, 0.45)', spark: '#fcd34d', shadow: 'rgba(0, 0, 0, 0.56)' };
+    }
+    if (fumble) {
+      return isLight
+        ? { base: [196, 62, 54], hi: [240, 128, 118], edge: 'rgba(118, 22, 18, 0.85)', ink: '#fff5f4', glow: 'rgba(184, 41, 32, 0.3)', spark: '#dc2626', shadow: 'rgba(90, 18, 14, 0.28)' }
+        : { base: [148, 34, 28], hi: [232, 86, 74], edge: 'rgba(255, 134, 120, 0.85)', ink: '#ffecea', glow: 'rgba(220, 56, 46, 0.42)', spark: '#f87171', shadow: 'rgba(0, 0, 0, 0.62)' };
+    }
+    return isLight
+      ? { base: [56, 63, 78], hi: [112, 124, 148], edge: 'rgba(248, 245, 236, 0.65)', ink: '#fffaf0', glow: 'rgba(184, 41, 32, 0.16)', spark: '#b82920', shadow: 'rgba(24, 25, 29, 0.26)' }
+      : { base: [44, 49, 62], hi: [108, 118, 142], edge: 'rgba(237, 231, 214, 0.55)', ink: '#f8f3e4', glow: 'rgba(240, 106, 94, 0.22)', spark: '#f06a5e', shadow: 'rgba(0, 0, 0, 0.58)' };
+  }
+
+  function drawIcosahedron(ctx, cx, cy, z, radius, rx, ry, rz, labels, palette, settledAmt) {
+    // 1) 바닥 그림자 (높이 z에 따라 크기·투명도 변화)
+    const altitudeFactor = Math.max(0.28, 1 - z / 220);
+    const shX = cx + z * 0.22;
+    const shY = cy + radius * 0.86 + z * 0.14;
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(shX, shY, radius * (0.92 + z * 0.0022), radius * (0.34 + z * 0.0012), 0, 0, Math.PI * 2);
+    ctx.fillStyle = palette.shadow;
+    ctx.globalAlpha = 0.72 * altitudeFactor;
+    ctx.fill();
+    ctx.restore();
+
+    // 2) 투영 중심 (높이 z만큼 위로 띄우고 약간 확대)
+    const drawY = cy - z * 0.78;
+    const drawR = radius * (1 + z * 0.0018);
+    const camDist = 4.6;
+    const light = [-0.42, -0.62, 0.66];
+    const lightLen = Math.hypot(light[0], light[1], light[2]);
+    const L = [light[0] / lightLen, light[1] / lightLen, light[2] / lightLen];
+
+    const transformed = ICO.verts.map((v) => rotPoint(v, rx, ry, rz));
+    const projected = transformed.map(([vx, vy, vz]) => {
+      const s = (camDist / (camDist - vz)) * drawR;
+      return [cx + vx * s, drawY + vy * s, vz];
+    });
+
+    const visible = [];
+    for (let i = 0; i < ICO.faces.length; i += 1) {
+      const [a, b, c] = ICO.faces[i];
+      const va = transformed[a], vb = transformed[b], vc = transformed[c];
+      const nx = (va[0] + vb[0] + vc[0]) / 3;
+      const ny = (va[1] + vb[1] + vc[1]) / 3;
+      const nz = (va[2] + vb[2] + vc[2]) / 3;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      const ux = nx / nLen, uy = ny / nLen, uz = nz / nLen;
+      if (uz <= 0.06) continue;
+      visible.push({
+        idx: i,
+        a, b, c,
+        ux, uy, uz,
+        depth: nz,
+      });
+    }
+    visible.sort((f1, f2) => f1.depth - f2.depth);
+
+    for (const f of visible) {
+      const pa = projected[f.a], pb = projected[f.b], pc = projected[f.c];
+      const ndl = Math.max(0, f.ux * L[0] + f.uy * L[1] + f.uz * L[2]);
+      const shade = 0.42 + ndl * 0.58;
+      const spec = Math.pow(Math.max(0, ndl), 5) * 0.35;
+      const isFront = f.idx === 0 && settledAmt > 0.35;
+      const frontBoost = isFront ? 0.14 * settledAmt : 0;
+
+      const r = Math.min(255, Math.round(palette.base[0] * shade + (palette.hi[0] - palette.base[0]) * (spec + frontBoost)));
+      const g = Math.min(255, Math.round(palette.base[1] * shade + (palette.hi[1] - palette.base[1]) * (spec + frontBoost)));
+      const bl = Math.min(255, Math.round(palette.base[2] * shade + (palette.hi[2] - palette.base[2]) * (spec + frontBoost)));
+
+      ctx.beginPath();
+      ctx.moveTo(pa[0], pa[1]);
+      ctx.lineTo(pb[0], pb[1]);
+      ctx.lineTo(pc[0], pc[1]);
+      ctx.closePath();
+      ctx.fillStyle = `rgb(${r},${g},${bl})`;
+      ctx.fill();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = isFront ? 1.8 : 1.15;
+      ctx.strokeStyle = palette.edge;
+      ctx.stroke();
+
+      // 각 보이는 삼각형 면에 숫자 투영 (정면일수록 선명하게)
+      if (f.uz > 0.32) {
+        const fx = (pa[0] + pb[0] + pc[0]) / 3;
+        const fy = (pa[1] + pb[1] + pc[1]) / 3;
+        const alpha = isFront ? 1 : Math.min(0.85, (f.uz - 0.3) * 1.45);
+        ctx.save();
+        ctx.translate(fx, fy);
+        // 면의 기울기에 따라 살짝 회전 + 원근 압축
+        const ang = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]);
+        if (!isFront) {
+          ctx.rotate(ang);
+          ctx.scale(1, Math.max(0.42, f.uz));
+        } else {
+          ctx.rotate(rz * 0.35);
+        }
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = palette.ink;
+        ctx.font = `700 ${Math.round(drawR * (isFront ? 0.48 : 0.34))}px "Share Tech Mono", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (isFront) {
+          ctx.shadowColor = palette.glow;
+          ctx.shadowBlur = 10;
+        }
+        ctx.fillText(String(labels[f.idx]), 0, 1);
+        ctx.restore();
+      }
+    }
+  }
+
   function playDice(e) {
     return new Promise((resolve) => {
       const layer = $('#dice-layer');
       const pop = document.createElement('div');
-      pop.className = `dice-pop${e.crit ? ' crit' : ''}${e.fumble ? ' fumble' : ''}`;
+      pop.className = `dice-pop dice-pop-3d${e.crit ? ' crit' : ''}${e.fumble ? ' fumble' : ''}`;
       const is2d10 = Array.isArray(e.rolls) && e.rolls.length === 2;
-      const sides = is2d10 ? 10 : Number(e.sides) || 10;
+      const rolls = is2d10 ? e.rolls : [Number(e.value) || 1];
+      const maxNum = is2d10 ? 10 : Number(e.sides) || 20;
       const statLabel = e.stat ? ` · ${esc(e.stat)}${e.statKo ? ` ${esc(e.statKo)}` : ''}` : '';
-      const rollTitle = is2d10 ? '2d10' : `d${sides}`;
+      const rollTitle = is2d10 ? '2d10 (20면체 × 2)' : `d${maxNum}`;
 
       pop.innerHTML = `
         <div class="dp-rays"></div>
         <div class="dp-who"><b>${esc(e.playerName)}</b> · ${rollTitle}${statLabel}</div>
-        ${
-          is2d10
-            ? `<div class="dp-dice-pair">
-                 <div class="dp-die dp-die-sm">${dieSvg(10)}<span class="dp-num dp-num-1">?</span></div>
-                 <span class="dp-plus">+</span>
-                 <div class="dp-die dp-die-sm">${dieSvg(10)}<span class="dp-num dp-num-2">?</span></div>
-               </div>`
-            : `<div class="dp-die">${dieSvg(sides)}<span class="dp-num">?</span></div>`
-        }
+        <div class="dp-stage-wrap">
+          <canvas class="dp-canvas" aria-hidden="true"></canvas>
+          <span class="dp-stage-plus" aria-hidden="true">${is2d10 ? '+' : ''}</span>
+        </div>
         <div class="dp-total"></div>
         <div class="dp-verdict"></div>
         <div class="dp-label">${esc(e.label || '')}</div>
         <div class="dp-stamp"></div>`;
       layer.appendChild(pop);
 
-      const dieEls = $$('.dp-die', pop);
-      const num1 = is2d10 ? $('.dp-num-1', pop) : $('.dp-num', pop);
-      const num2 = is2d10 ? $('.dp-num-2', pop) : null;
+      const canvas = $('.dp-canvas', pop);
+      const plusEl = $('.dp-stage-plus', pop);
       const totalEl = $('.dp-total', pop);
       const verdictEl = $('.dp-verdict', pop);
       const stampEl = $('.dp-stamp', pop);
 
-      dieEls.forEach((el) => el.classList.add('rolling'));
-      let ticks = 0;
-      const iv = setInterval(() => {
-        num1.textContent = String(1 + Math.floor(Math.random() * sides));
-        if (num2) num2.textContent = String(1 + Math.floor(Math.random() * sides));
-        ticks += 1;
-        if (ticks % 3 === 0) Sound.tick();
-        if (ticks > 16) {
-          clearInterval(iv);
-          settle();
-        }
-      }, 55);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const W = is2d10 ? 460 : 320;
+      const H = 220;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      canvas.style.width = `${W}px`;
+      canvas.style.height = `${H}px`;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
 
-      function settle() {
-        dieEls.forEach((el) => el.classList.remove('rolling'));
+      const isLight = document.documentElement.dataset.theme === 'light';
+      const palette = dicePalette(isLight, e.crit, e.fumble);
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      const diceList = rolls.map((val, idx) => {
+        const fromLeft = idx % 2 === 0;
+        const targetX = is2d10 ? (fromLeft ? W * 0.30 : W * 0.70) : W * 0.50;
+        const startX = is2d10 ? (fromLeft ? -36 : W + 36) : -40;
+        return {
+          val,
+          labels: makeFaceLabels(val, maxNum),
+          delay: idx * 95,
+          duration: 1380 + idx * 90,
+          startX,
+          startY: H * 0.78 + (idx ? 10 : -4),
+          targetX,
+          targetY: H * 0.58,
+          radius: is2d10 ? 48 : 56,
+          rx0: (fromLeft ? 1 : -1) * (Math.PI * 5.2 + Math.random() * 1.4),
+          ry0: (fromLeft ? 1 : -1) * (Math.PI * 4.4 + Math.random() * 1.4),
+          rz0: (fromLeft ? -1 : 1) * (Math.PI * 3.1 + Math.random() * 1.1),
+          bouncesHit: [false, false, false],
+        };
+      });
+
+      const particles = [];
+      const rings = [];
+
+      function spawnRing(x, y, maxR, color) {
+        rings.push({ x, y, r: 10, maxR, alpha: 0.75, color });
+      }
+      function spawnBurst(x, y, count, color) {
+        for (let i = 0; i < count; i += 1) {
+          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+          const spd = 1.8 + Math.random() * 4.2;
+          particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 1.2,
+            size: 2.2 + Math.random() * 2.8,
+            alpha: 1,
+            color,
+          });
+        }
+      }
+
+      let settled = false;
+      let finishAt = 0;
+      const tStart = performance.now();
+
+      function showSummary() {
+        if (settled) return;
+        settled = true;
+        if (plusEl && is2d10) plusEl.classList.add('shown');
+
         if (is2d10) {
-          num1.textContent = String(e.rolls[0]);
-          num2.textContent = String(e.rolls[1]);
           if (e.mod) {
-            totalEl.innerHTML = `(${e.rolls[0]} + ${e.rolls[1]}) ${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
+            totalEl.innerHTML = `(${rolls[0]} + ${rolls[1]}) ${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
           } else {
-            totalEl.innerHTML = `${e.rolls[0]} + ${e.rolls[1]} = <b>${e.total}</b>`;
+            totalEl.innerHTML = `${rolls[0]} + ${rolls[1]} = <b>${e.total}</b>`;
           }
+        } else if (e.mod) {
+          totalEl.innerHTML = `${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
         } else {
-          num1.textContent = String(e.value);
-          if (e.mod) {
-            totalEl.innerHTML = `${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
-          } else {
-            totalEl.innerHTML = `d${sides} · <b>${e.total}</b>`;
-          }
+          totalEl.innerHTML = `d${maxNum} · <b>${e.total}</b>`;
         }
 
         let stamp = '';
@@ -1858,24 +2108,137 @@
           verdictEl.className = 'dp-verdict';
         }
 
-        if (e.crit) Sound.crit();
-        else if (e.fumble) Sound.fumble();
-        else if (e.dc != null) e.success ? Sound.success() : Sound.fail();
+        if (e.crit) {
+          Sound.crit();
+          diceList.forEach((d) => {
+            spawnRing(d.targetX, d.targetY, 105, palette.spark);
+            spawnBurst(d.targetX, d.targetY, 22, palette.spark);
+          });
+        } else if (e.fumble) {
+          Sound.fumble();
+          pop.classList.add('shake-hit');
+          diceList.forEach((d) => {
+            spawnRing(d.targetX, d.targetY, 96, palette.spark);
+            spawnBurst(d.targetX, d.targetY, 16, palette.spark);
+          });
+        } else if (e.dc != null) {
+          e.success ? Sound.success() : Sound.fail();
+          if (e.success) {
+            diceList.forEach((d) => spawnRing(d.targetX, d.targetY, 82, palette.spark));
+          }
+        }
 
         if (stamp) {
           stampEl.textContent = stamp;
           stampEl.className = `dp-stamp shown${e.fumble ? ' bad' : e.crit ? ' gold' : e.dc != null && !e.success ? ' bad' : ''}`;
         }
+        finishAt = performance.now() + (e.crit || e.fumble ? 2000 : 1350);
+      }
 
-        const hold = e.crit || e.fumble ? 1900 : 1250;
-        setTimeout(() => {
+      function frame(now) {
+        ctx.clearRect(0, 0, W, H);
+
+        // 은은한 테이블 보드 원형 조명
+        const grd = ctx.createRadialGradient(W * 0.5, H * 0.62, 10, W * 0.5, H * 0.62, W * 0.48);
+        grd.addColorStop(0, palette.glow);
+        grd.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grd;
+        ctx.fillRect(0, 0, W, H);
+
+        // 충격파 링 렌더
+        for (let i = rings.length - 1; i >= 0; i -= 1) {
+          const rg = rings[i];
+          rg.r += (rg.maxR - rg.r) * 0.14;
+          rg.alpha -= 0.032;
+          if (rg.alpha <= 0.01) {
+            rings.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.beginPath();
+          ctx.ellipse(rg.x, rg.y + 26, rg.r, rg.r * 0.38, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = rg.color;
+          ctx.globalAlpha = rg.alpha;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        let allDone = true;
+        for (const d of diceList) {
+          const elapsed = reduced ? d.duration : Math.max(0, now - tStart - d.delay);
+          const p = Math.min(1, elapsed / d.duration);
+          if (p < 1) allDone = false;
+
+          // 바운스 충돌 시 효과음 + 충격파
+          if (!reduced) {
+            if (!d.bouncesHit[0] && p >= 0.36) {
+              d.bouncesHit[0] = true;
+              Sound.clack(1.0);
+              spawnRing(d.startX + (d.targetX - d.startX) * (1 - Math.pow(1 - 0.36, 2.4)), d.targetY + 12, 58, palette.edge);
+            }
+            if (!d.bouncesHit[1] && p >= 0.64) {
+              d.bouncesHit[1] = true;
+              Sound.clack(0.55);
+              spawnRing(d.startX + (d.targetX - d.startX) * (1 - Math.pow(1 - 0.64, 2.4)), d.targetY + 8, 42, palette.edge);
+            }
+            if (!d.bouncesHit[2] && p >= 0.82) {
+              d.bouncesHit[2] = true;
+              Sound.clack(0.28);
+            }
+          }
+
+          const moveEase = 1 - Math.pow(1 - p, 2.4);
+          const x = d.startX + (d.targetX - d.startX) * moveEase;
+          const y = d.startY + (d.targetY - d.startY) * moveEase;
+          const z = reduced ? 0 : bounceAltitude(p);
+
+          // 회전 감쇠 → 0,0,0 정면 착지 (마지막 살짝 흔들림 포함)
+          const rotEase = 1 - Math.pow(1 - p, 3.1);
+          const rem = 1 - rotEase;
+          const wobble = p > 0.82 && p < 1 ? Math.sin((p - 0.82) * 32) * (1 - p) * 0.45 : 0;
+          const rx = d.rx0 * rem + wobble;
+          const ry = d.ry0 * rem + wobble * 0.7;
+          const rz = d.rz0 * rem;
+          const settledAmt = p > 0.78 ? (p - 0.78) / 0.22 : 0;
+
+          drawIcosahedron(ctx, x, y, z, d.radius, rx, ry, rz, d.labels, palette, settledAmt);
+        }
+
+        // 파티클 렌더
+        for (let i = particles.length - 1; i >= 0; i -= 1) {
+          const pt = particles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.vy += 0.14;
+          pt.alpha -= 0.022;
+          if (pt.alpha <= 0.01) {
+            particles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = pt.alpha;
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (allDone && !settled) showSummary();
+
+        if (settled && now >= finishAt) {
           pop.classList.add('out');
           setTimeout(() => {
             pop.remove();
             resolve();
-          }, 420);
-        }, hold);
+          }, 300);
+          return;
+        }
+        requestAnimationFrame(frame);
       }
+
+      requestAnimationFrame(frame);
     });
   }
 
