@@ -996,7 +996,8 @@
     if (room.scene && room.scene.title) {
       scene.hidden = false;
       $('#scene-title').textContent = room.scene.title;
-      $('#scene-summary').textContent = room.scene.summary || '';
+      const sumEl = $('#scene-summary');
+      if (sumEl) sumEl.textContent = room.scene.summary || '';
       const loc = $('#scene-loc');
       if (loc) {
         loc.textContent = room.scene.location || '';
