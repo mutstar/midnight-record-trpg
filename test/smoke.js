@@ -880,10 +880,17 @@ async function main() {
     G.addPlayer(room6, G.buildCharacter({ name: '서하', classId: 'medium' }));
     room6.phase = 'playing';
     room6.doom = 96;
-    const doomPayload2 = G.normalizeGmPayload(JSON.stringify({ narration: '천장이 뒤집힌다.', doom: 6 }), room6);
+    const longDoomNarr =
+      '알바생의 살벌한 눈빛과 함께 편의점의 형광등이 미친듯이 깜빡이며 백색 소음이 귓가를 때립니다. ' +
+      '밖에서는 거대한 영혼 도장이 결계의 마지막 남은 부적들을 일제히 박살 내며 굉음을 내뿜고 있습니다. ' +
+      '벼랑 끝에 몰린 동인의 뺨 위로 붉은 볼펜 자국에서 따끔한 통증이 피어오르고, 알바생은 더 이상 물러설 곳이 없다는 듯 마지막 인장을 바닥에 내리찍었습니다.';
+    const doomPayload2 = G.normalizeGmPayload(JSON.stringify({ narration: longDoomNarr, doom: 6 }), room6);
     G.applyGmResult(room6, doomPayload2);
     check('파멸도 100 → doom 엔딩', room6.ending && room6.ending.type === 'doom' && room6.doom === 100,
       JSON.stringify({ ending: room6.ending && room6.ending.type, doom: room6.doom }));
+    check('자동 doom 엔딩 문구가 160자에서 잘리지 않고 전문 보존',
+      room6.ending && room6.ending.summary.includes('마지막 인장을 바닥에 내리찍었습니다.'),
+      room6.ending && room6.ending.summary);
 
     console.log('\n[12b] 단위: AI 전권 백지 위임 · 자유 직업 · 스토리 기억 노트');
     const sbRoom = G.createRoom({ name: '', theme: 'sandbox', hint: '' });

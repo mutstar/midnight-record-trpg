@@ -137,6 +137,16 @@ function cleanMultiline(value, max) {
   return value.replace(/\r\n/g, '\n').replace(/[ \t]+/g, ' ').trim().slice(0, max);
 }
 
+function clipSentence(value, max) {
+  const s = cleanMultiline(value, max + 400);
+  if (!s || s.length <= max) return s;
+  const cut = s.slice(0, max);
+  const lastEnd = Math.max(cut.lastIndexOf('.'), cut.lastIndexOf('!'), cut.lastIndexOf('?'), cut.lastIndexOf('…'));
+  if (lastEnd >= Math.floor(max * 0.45)) return cut.slice(0, lastEnd + 1).trim();
+  const bySpace = cut.replace(/\s+\S*$/, '').trim();
+  return `${bySpace || cut.trim()}…`;
+}
+
 function clampInt(value, min, max, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -553,7 +563,9 @@ function buildPrompt(room, mode = 'turn') {
     `[현재 세계상] ${room.worldPhase || 'normal'} (normal=현실/일상, eerie=기이/변조, otherworld=이면/절정)`,
     `[조사 구역] ${room.zones.map((z) => `${z.name}${z.discovered === false ? '(미확인/안개)' : ''}${z.state !== 'safe' ? `[${z.state}]` : ''}`).join(' · ')}`,
     `[진행] ${room.turn}번째 장면 · 활성 인원 ${active.length}명`,
-    room.doom ? `[파멸도/위기도] ${room.doom}%` : '',
+    room.doom
+      ? `[파멸도/위기도] ${room.doom}%${room.doom >= 80 ? ' (임계 근접 — 이번 턴 100%에 도달하면 ending:"doom", endingTitle, endingText를 완결된 결말 문장으로 꼭 채워라)' : ''}`
+      : '',
     '',
     '[파티]',
     rosterText(room),
@@ -755,7 +767,7 @@ function normalizeGmPayload(raw, room) {
 
   const ending = ['victory', 'doom', 'open'].includes(obj.ending) ? obj.ending : null;
   const endingTitle = cleanText(String(obj.endingTitle || ''), 40);
-  const endingText = cleanMultiline(String(obj.endingText || ''), 500);
+  const endingText = cleanMultiline(String(obj.endingText || ''), 1200);
 
   const unlockLocations = Array.isArray(obj.unlockLocations)
     ? obj.unlockLocations.map((n) => cleanText(String(n), 16)).filter(Boolean).slice(0, 4)
@@ -856,11 +868,23 @@ function buildEnding(room, type, payload = {}) {
     })
     .sort((x, y) => y.score - x.score)[0];
 
+  let summaryText = cleanMultiline(payload.text || '', 1200);
+  if (!summaryText) {
+    const fullNarr = clipSentence(payload.narration || room.scene.summary || '', 1100);
+    if (type === 'doom' && fullNarr) {
+      summaryText = `${fullNarr}\n\n위기 지수가 100%에 도달하며 상황이 끝내 붕괴했다.`;
+    } else {
+      summaryText = fullNarr;
+    }
+  } else {
+    summaryText = clipSentence(summaryText, 1200);
+  }
+
   return {
     id: `end${Date.now().toString(36)}`,
-    type, // victory | doom
+    type, // victory | doom | open
     title: cleanText(payload.title || room.scene.title || room.name, 40) || room.name,
-    summary: cleanMultiline(payload.text || room.scene.summary || '', 600),
+    summary: summaryText,
     survivors,
     deceased,
     clues: room.clues.map((c) => c.text).slice(0, 12),
@@ -1064,7 +1088,11 @@ function applyGmResult(room, result) {
   if (!room.ending) {
     const endType = ['victory', 'open'].includes(result.ending) ? result.ending : room.doom >= 100 ? 'doom' : null;
     if (endType) {
-      room.ending = buildEnding(room, endType, { title: result.endingTitle, text: result.endingText });
+      room.ending = buildEnding(room, endType, {
+        title: result.endingTitle,
+        text: result.endingText,
+        narration: result.narration,
+      });
       room.phase = 'ended';
       room.log.push(systemEntry(`사건 종결 — ${room.ending.title}`, 'restart'));
     }
