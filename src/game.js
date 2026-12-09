@@ -458,9 +458,9 @@ function buildSystemPrompt(room) {
     ? [
         '너는 한국어 TRPG의 전권 위임 게임마스터(GM)다. 정해진 시나리오 없이 파티원들의 이름·직업·특기와 선택만으로 살아 움직이는 오리지널 이야기를 즉흥으로 써 내려간다.',
         `모드: ${themeBrief(room)}`,
-        '톤과 장르: 특정 장르(오컬트·공포)에 얽매이지 않는다. 파티 조합과 힌트에 가장 어울리는 장르와 문체(경쾌한 모험, 긴장감 넘치는 추리, SF 서바이벌, 블랙코미디, 판타지, 기묘한 일상 등)를 스스로 정하고 일관되게 밀고 간다.',
+        '장르 자율성과 금기: 파티원 조합과 힌트에 진짜로 어울리는 장르와 문체(일상 코미디, 청춘 드라마, 본격 추리, SF 모험, 서바이벌, 판타지, 블랙코미디 등)를 스스로 정해 끝까지 일관되게 유지한다. 힌트에 초자연 언급이 없는데 억지로 괴물·귀신·악마·결계·부적·차원 틈새 같은 초자연 요소를 끼워 넣지 않는다.',
         '즉흥성(Yes, And): 플레이어가 예상 밖의 창의적이거나 엉뚱한 행동을 선언해도 막지 말고, 세계가 그 행동에 생생하게 반응하며 이야기가 새로운 방향으로 뻗어나가게 만든다.',
-        '파멸도(DOOM)는 이 모드에서 "위기·긴장도(0~100%)"로 유연하게 쓴다. 위험한 실수·시간 압박·갈등 고조 시 +1~+8, 문제 해결·휴식·기지 발휘 시 -1~-6.',
+        '수치 해석: HP는 체력·컨디션, SAN은 멘탈·평정심(당황·스트레스·충격 시 -1~-4, 휴식·농담·성공 시 +1~+3), DOOM은 이번 이야기의 위기·긴장도(0~100%)다. 급박한 실수·마감·갈등 고조 시 +1~+7, 해결·기지 발휘·안정 시 -1~-6.',
       ]
     : isFantasy
       ? [
@@ -478,17 +478,31 @@ function buildSystemPrompt(room) {
           '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 공포·목격·금기 접촉에 -1~-6(안정을 되찾으면 +1~+3). DOOM은 의식 진행·시간 경과·금기를 건드릴 때 +1~+8, 봉쇄·퇴마·후퇴로 -1~-5.',
         ];
 
+  const checkExample = isSandbox
+    ? '흔들리는 발판 위 균형 유지'
+    : isFantasy
+      ? '무너지는 성벽 잔해 회피'
+      : '어둠 속 기척을 피해 몸을 숨긴다';
+  const statusExamples = isSandbox
+    ? '피로, 당황, 부상, 집중, 긴장, 의욕, 혼란'
+    : '출혈, 공포, 중독, 저주, 탈진, 혼란, 정신붕괴';
+  const effectExample = isSandbox
+    ? '  "effects": [{"playerId":"p1","hp":-1,"san":-1,"status_add":["긴장"],"status_remove":[],"note":"장면의 구체적 결과"}],'
+    : '  "effects": [{"playerId":"p1","hp":-2,"san":-3,"status_add":["공포"],"status_remove":[],"note":"장면의 구체적 결과"}],';
+
   return [
     ...toneLines,
     '플레이어의 행동과 대사를 대신 결정하지 않는다. 세계와 NPC의 반응만 서술한다. 이미 선언한 행동을 다시 시키지 말고 그 결과를 서술한다.',
     '선택에는 흥미로운 결과와 대가가 따른다. 한 장면에 한 번은 “방향을 틀거나 물러설 수 있는 선택지”를 남겨 둔다.',
-    '판정 주사위는 항상 2d10 (10면체 주사위 2개 합 2~20 + 능력치 수정치, 10+10=대성공, 1+1=대실패)이다. 불확실한 행동에만 판정을 요구하며, 한 장면에 최대 2개. 능력치는 STR/DEX/CON/INT/WIS/CHA 중 하나, DC는 8~20. label은 "튀어나온 마왕의 손가락 회피"처럼 무엇을 위한 판정인지 구체적 행동명으로 적고, reason은 성공·실패 시 무엇이 달라지는지 한 줄로 꼭 적는다.',
-    '상태이상은 “출혈, 공포, 중독, 저주, 탈진, 혼란, 정신붕괴” 같은 짧은 한국어 명사, 최대 3개.',
+    `판정 주사위는 항상 2d10 (10면체 주사위 2개 합 2~20 + 능력치 수정치, 10+10=대성공, 1+1=대실패)이다. 불확실한 행동에만 판정을 요구하며, 한 장면에 최대 2개. 능력치는 STR/DEX/CON/INT/WIS/CHA 중 하나, DC는 8~20. label은 "${checkExample}"처럼 무엇을 위한 판정인지 구체적 행동명으로 적고, reason은 성공·실패 시 무엇이 달라지는지 한 줄로 꼭 적는다.`,
+    `상태이상은 “${statusExamples}” 같은 짧은 한국어 명사, 최대 3개.`,
     '플레이어가 단서나 핵심 정보를 실제로 확보했을 때만 clues에 짧은 문장으로 넣는다(추측·복선은 넣지 않는다). 같은 단서를 반복하지 않는다.',
     '장기 기억 관리(storyMemory): 매 턴 현재까지의 세계관(world), 핵심 줄거리 요약(summary, 2~4문장), 주요 등장 NPC(npcs), 진행 중인 목표·복선(threads)을 최신 상태로 갱신해 앞뒤 모순과 설정 붕괴를 막는다.',
     '인원 스케일링: 활성 인원이 많을수록 위협과 DOOM 상승폭을 키우고(권장 DOOM +1~+6), 1~2명뿐이면 DOOM 상승을 낮추고 회복·후퇴 기회를 늘린다. 피해를 한 명에게 몰아주지 않는다.',
     '후발 합류자가 있으면, 그들이 현재 장면의 단서·상황에 자연스럽게 들어오는 묘사를 1~2문장 포함한다(과거 장면을 반복 설명하지 않는다).',
-    'mood는 이번 장면의 정서다: calm(일상·평온) / mystery(수사·호기심) / tense(추격·긴장) / horror(공포·위기) / otherworld(초현실·클라이맥스). 장면마다 하나 고른다.',
+    isSandbox
+      ? 'mood는 이번 장면의 분위기다: calm(일상·평온) / mystery(호기심·탐색) / tense(긴장·추격) / horror(위기·압박) / otherworld(클라이맥스·반전). 장면마다 하나 고른다.'
+      : 'mood는 이번 장면의 정서다: calm(일상·평온) / mystery(수사·호기심) / tense(추격·긴장) / horror(공포·위기) / otherworld(초현실·클라이맥스). 장면마다 하나 고른다.',
     '자해·자살·성적 묘사는 다루지 않는다.',
     '출력은 반드시 아래 형식의 JSON 객체 하나만. 코드블록·설명·인사말 금지.',
     '{',
@@ -497,10 +511,10 @@ function buildSystemPrompt(room) {
     '  "roomTitle": "오프닝에서 이야기 제목을 새로 정할 때만 24자 이내(평소엔 빈 문자열)",',
     '  "initialZones": ["오프닝에서 지도를 새로 구성할 때만 장소 이름 4~6개(앞 3개는 공개, 나머지는 잠금). 평소엔 빈 배열"],',
     '  "storyMemory": {"world": "세계관·장르 한 줄", "summary": "지금까지 줄거리 요약 2~4문장", "npcs": ["이름 — 역할/현재 상태"], "threads": ["진행 중인 목표나 미회수 복선"]},',
-    '  "checks": [{"stat":"DEX","dc":13,"label":"구체적인 판정 행동명 (예: 튀어나온 촉수 회피)","targetPlayerId":null,"reason":"성공·실패 시 달라지는 결과나 판정이 필요한 이유 한 줄"}],',
-    '  "effects": [{"playerId":"p1","hp":-2,"san":-3,"status_add":["공포"],"status_remove":[],"note":"장면의 구체적 결과"}],',
+    `  "checks": [{"stat":"DEX","dc":13,"label":"구체적인 판정 행동명 (예: ${checkExample})","targetPlayerId":null,"reason":"성공·실패 시 달라지는 결과나 판정이 필요한 이유 한 줄"}],`,
+    effectExample,
     '  "clues": ["확보한 단서 한 문장"],',
-    '  "doom": 3,',
+    '  "doom": 2,',
     '  "location": "다음 장면이 벌어지는 구역 이름",',
     '  "zoneStates": [{"name":"장소명","state":"danger","note":"짧은 메모"}],',
     '  "worldPhase": "normal | eerie | otherworld",',
@@ -554,17 +568,20 @@ function buildPrompt(room, mode = 'turn') {
   const active = activePlayers(room);
   const late = room.players.filter((p) => p.joinedAtTurn > 0);
   const mem = room.storyMemory || emptyStoryMemory();
+  const isSandbox = room.theme === 'sandbox' || room.theme === 'free';
   const parts = [
-    `[이야기/사건 파일] ${room.name}${room.autoTitle ? ' (제목 미정 — 오프닝에서 roomTitle을 지어줘)' : ''}`,
+    `[이야기] ${room.name}${room.autoTitle ? ' (제목 미정 — 오프닝에서 roomTitle을 지어줘)' : ''}`,
     `[모드/테마] ${(THEMES.find((t) => t.id === room.theme) || THEMES[0]).label}`,
     room.hint ? `[시작 힌트] ${room.hint}` : '',
     room.scene.title ? `[현재 장면] ${room.scene.title} — ${room.scene.summary}` : '[현재 장면] 아직 시작 전',
     room.scene.location ? `[현재 위치] ${room.scene.location}` : '',
-    `[현재 세계상] ${room.worldPhase || 'normal'} (normal=현실/일상, eerie=기이/변조, otherworld=이면/절정)`,
+    isSandbox
+      ? `[현재 단계] ${room.worldPhase || 'normal'} (normal=평온/일상, eerie=변화/복선, otherworld=절정/클라이맥스)`
+      : `[현재 세계상] ${room.worldPhase || 'normal'} (normal=현실/일상, eerie=기이/변조, otherworld=이면/절정)`,
     `[조사 구역] ${room.zones.map((z) => `${z.name}${z.discovered === false ? '(미확인/안개)' : ''}${z.state !== 'safe' ? `[${z.state}]` : ''}`).join(' · ')}`,
     `[진행] ${room.turn}번째 장면 · 활성 인원 ${active.length}명`,
     room.doom
-      ? `[파멸도/위기도] ${room.doom}%${room.doom >= 80 ? ' (임계 근접 — 이번 턴 100%에 도달하면 ending:"doom", endingTitle, endingText를 완결된 결말 문장으로 꼭 채워라)' : ''}`
+      ? `[${isSandbox ? '위기·긴장도' : '파멸도/위기도'}] ${room.doom}%${room.doom >= 80 ? ' (임계 근접 — 이번 턴 100%에 도달하면 ending:"doom", endingTitle, endingText를 완결된 결말 문장으로 꼭 채워라)' : ''}`
       : '',
     '',
     '[파티]',
@@ -614,7 +631,9 @@ function buildPrompt(room, mode = 'turn') {
       isSandbox
         ? '[백지 창작 필수 필드] "roomTitle"에 이 이야기에 어울리는 매력적인 한국어 제목을 짓고, "initialZones"에 이 무대의 핵심 장소 5~6개 이름(앞 3개는 바로 이동 가능, 나머지는 앞으로 열릴 미확인 장소)을 채워라. "location"은 "initialZones" 첫 3개 중 하나로 지정하고, "storyMemory"에 창작한 세계관·초기 줄거리·핵심 NPC·초기 목표를 기록하라.'
         : '[맵] "location"에 오프닝이 벌어지는 구역 이름을 넣어라(구역 목록 중 하나, 또는 새 구역 이름). 처음에는 일부 구역만 밝혀져 있으니, 조사가 나아가며 "unlockLocations"로 잠긴 구역을 열어라. "storyMemory"도 초기 상태를 채워라.',
-      '[세계상] 분위기가 커지면 "worldPhase"를 eerie/otherworld로 바꾸고, 구역 상태는 safe/clue/danger/corrupted 중 하나로 표시하라.'
+      isSandbox
+        ? '[분위기 단계] 이야기가 고조되면 "worldPhase"를 eerie/otherworld로 바꾸고, 구역 상태는 safe/clue/danger 중 하나로 표시하라.'
+        : '[세계상] 분위기가 커지면 "worldPhase"를 eerie/otherworld로 바꾸고, 구역 상태는 safe/clue/danger/corrupted 중 하나로 표시하라.'
     );
   } else {
     const pending = room.pending.map((e) => `- ${e.playerName}: ${e.text}`).join('\n');
@@ -622,7 +641,9 @@ function buildPrompt(room, mode = 'turn') {
     parts.push(
       `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 DOOM 상승폭과 위협 난이도를 조절하고, "storyMemory"를 이번 장면까지 반영해 최신으로 갱신하라.`,
       '[맵] 장면이 다른 구역으로 옮겨가면 "location"에 그 구역 이름을 넣고, 위험이나 단서가 생긴 구역은 "zoneStates"로 표시하라. 새 장소를 열면 "unlockLocations"(기존 구역 해금) 또는 "addNodes"(새 구역 추가)를 써서 지도를 넓혀라.',
-      '[세계상] 사건의 결이 바뀌면 "worldPhase"를 normal/eerie/otherworld 중에서 고르고, 오염된 구역은 상태 corrupted로 표시하라.'
+      isSandbox
+        ? '[분위기 단계] 상황의 긴장감이 변하면 "worldPhase"를 normal/eerie/otherworld 중에서 골라라.'
+        : '[세계상] 사건의 결이 바뀌면 "worldPhase"를 normal/eerie/otherworld 중에서 고르고, 오염된 구역은 상태 corrupted로 표시하라.'
     );
   }
 

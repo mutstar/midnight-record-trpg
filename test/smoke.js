@@ -901,7 +901,12 @@ async function main() {
     check('자유 직업명(customClass) 반영', G.playerClassName(sbP1) === '우주선 정비사' && G.publicRoom(sbRoom).players[1].className === '편의점 야간 알바');
 
     const sbOpenPrompt = G.buildPrompt(sbRoom, 'opening');
-    check('전권 위임 프롬프트에 오컬트 강제 문구 없음', !sbOpenPrompt.system.includes('2020년대 한국'));
+    check('전권 위임 프롬프트에 오컬트·공포 유도 예시(촉수·마왕·저주·오컬트) 없음',
+      !sbOpenPrompt.system.includes('2020년대 한국') &&
+      !sbOpenPrompt.system.includes('촉수') &&
+      !sbOpenPrompt.system.includes('마왕') &&
+      !sbOpenPrompt.system.includes('저주') &&
+      !sbOpenPrompt.system.includes('오컬트'));
     check('전권 위임 프롬프트에 자유 직업명 포함', sbOpenPrompt.user.includes('우주선 정비사') && sbOpenPrompt.user.includes('편의점 야간 알바'));
     check('전권 위임 오프닝에 roomTitle·initialZones 지시 포함', sbOpenPrompt.user.includes('roomTitle') && sbOpenPrompt.user.includes('initialZones'));
 
