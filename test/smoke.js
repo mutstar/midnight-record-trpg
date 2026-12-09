@@ -521,10 +521,15 @@ async function main() {
       homeHtml.includes('data-tab="case"') && homeHtml.includes('data-tab="action"') && homeHtml.includes('data-tab="chat"') && homeHtml.includes('data-tab="party"'));
 
     const css = await fetch(`${BASE}/style.css`);
-    check('style.css 서빙', css.status === 200 && (await css.text()).length > 8000);
+    const cssText = await css.text();
+    check('style.css 서빙', css.status === 200 && cssText.length > 8000);
+    check('다크/일반(라이트) 모드 CSS 토큰 포함', cssText.includes('[data-theme="light"]'));
 
     const appJs = await fetch(`${BASE}/app.js`);
-    check('app.js 서빙', appJs.status === 200 && (await appJs.text()).includes('dice:event'));
+    const appJsText = await appJs.text();
+    check('app.js 서빙', appJs.status === 200 && appJsText.includes('dice:event'));
+    check('테마 전환 버튼 마크업 · 저장 로직 포함',
+      homeHtml.includes('id="btn-theme-home"') && homeHtml.includes('id="btn-theme-room"') && appJsText.includes('midnight.theme'));
 
     const roomPage = await fetch(`${BASE}/room/123456`);
     const roomHtml = await roomPage.text();

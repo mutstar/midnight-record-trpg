@@ -337,6 +337,7 @@
     wireRoom();
     wireModal();
     wireSound();
+    wireTheme();
 
     const pathCode = (location.pathname.match(/\/room\/(\d{6})/) || [])[1] || null;
     const saved = readSession();
@@ -374,9 +375,7 @@
           ? ` · 로컬 자동 저장 (${state.roomTtlDays}일 보관)`
           : '';
     el.textContent = `${keyPart}${savePart}`;
-    el.style.color = state.serverKey ? '' : 'var(--ink-faint)';
-    el.style.background = state.serverKey ? '' : 'rgba(236,230,217,0.03)';
-    el.style.borderColor = state.serverKey ? '' : 'var(--line)';
+    el.classList.toggle('is-nokey', !state.serverKey);
   }
 
   function renderKeyAvailability() {
@@ -1725,6 +1724,47 @@
           }, 420);
         }, hold);
       }
+    });
+  }
+
+  // ───────────────────────── 테마 (다크 / 일반 모드) ─────────────────────────
+
+  const ICON_SUN = '<svg class="theme-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+  const ICON_MOON = '<svg class="theme-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
+  function applyTheme(theme) {
+    const next = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem('midnight.theme', next);
+    } catch {
+      /* ignore */
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', next === 'light' ? '#f4f2ec' : '#111214');
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      const toLight = next === 'dark';
+      btn.innerHTML = `${toLight ? ICON_SUN : ICON_MOON}<span class="theme-lbl">${toLight ? '일반' : '다크'}</span>`;
+      btn.setAttribute('aria-pressed', String(next === 'light'));
+      btn.title = toLight ? '일반(라이트) 모드로 전환' : '다크 모드로 전환';
+    });
+  }
+
+  function wireTheme() {
+    let initial = document.documentElement.dataset.theme;
+    if (initial !== 'light' && initial !== 'dark') {
+      try {
+        initial = localStorage.getItem('midnight.theme') === 'light' ? 'light' : 'dark';
+      } catch {
+        initial = 'dark';
+      }
+    }
+    applyTheme(initial);
+    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+        applyTheme(cur === 'light' ? 'dark' : 'light');
+      });
     });
   }
 
