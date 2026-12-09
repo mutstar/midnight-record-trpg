@@ -1567,7 +1567,7 @@
       html = `<div class="log-empty small">
         <b>아직 제출된 행동이 없습니다.</b>
         아래 입력창에 캐릭터의 행동·대사를 적고 Enter를 누르면 AI GM에게 전달됩니다.<br>
-        스토리와 무관한 잡담이나 작전 회의는 오른쪽 「파티 잡담」을 쓰세요.
+        스토리와 무관한 잡담이나 작전 회의는 「파티 잡담」 창을 쓰세요.
       </div>`;
     } else {
       html = past.map((e) => entryHtml(e, false)).join('');
@@ -2090,17 +2090,37 @@
 
   // ───────────────────────── 모달 ─────────────────────────
 
+  let modalCloseTimer = null;
+  let lastModalOpener = null;
+
   function openModal(title, html) {
+    if (modalCloseTimer) {
+      clearTimeout(modalCloseTimer);
+      modalCloseTimer = null;
+    }
+    lastModalOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const bd = $('#modal-backdrop');
+    bd.classList.remove('is-closing');
     $('#modal-title').textContent = title;
     $('#modal-body').innerHTML = html;
-    $('#modal-backdrop').hidden = false;
+    bd.hidden = false;
     const first = $('#modal-body input, #modal-body select, #modal-body button');
     if (first) setTimeout(() => first.focus(), 60);
   }
 
   function closeModal() {
-    $('#modal-backdrop').hidden = true;
-    $('#modal-body').innerHTML = '';
+    const bd = $('#modal-backdrop');
+    if (bd.hidden) return;
+    bd.classList.add('is-closing');
+    if (modalCloseTimer) clearTimeout(modalCloseTimer);
+    modalCloseTimer = setTimeout(() => {
+      modalCloseTimer = null;
+      bd.hidden = true;
+      bd.classList.remove('is-closing');
+      $('#modal-body').innerHTML = '';
+      if (lastModalOpener && lastModalOpener.isConnected) lastModalOpener.focus();
+      lastModalOpener = null;
+    }, 150);
   }
 
   function wireModal() {
@@ -2759,7 +2779,15 @@
 
   function applyTheme(theme) {
     const next = theme === 'light' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
+    const root = document.documentElement;
+    if (root.dataset.theme !== next) {
+      root.classList.add('theme-switching');
+      root.dataset.theme = next;
+      void root.offsetWidth;
+      requestAnimationFrame(() => root.classList.remove('theme-switching'));
+    } else {
+      root.dataset.theme = next;
+    }
     try {
       localStorage.setItem('midnight.theme', next);
     } catch {

@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-09-15" />
+<link rel="stylesheet" href="/style.css?v=2026-12-09-17" />
 </head>
 <body data-view="home">
 
@@ -182,7 +182,7 @@
       <h2 id="room-name">사건 파일</h2>
       <div class="room-meta">
         <span class="tag" id="room-theme">AI 전권 위임</span>
-        <button class="code-chip" id="btn-copy-code" title="초대 링크 복사">
+        <button class="code-chip" id="btn-copy-code" title="초대 링크 복사" aria-label="초대 링크 복사">
           <span id="room-code">000000</span>
           <svg class="ui-ico copy-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.2"/><path d="M10.5 5.5V3.7A1.2 1.2 0 0 0 9.3 2.5H3.7A1.2 1.2 0 0 0 2.5 3.7v5.6a1.2 1.2 0 0 0 1.2 1.2h1.8"/></svg>
         </button>
@@ -296,7 +296,7 @@
           <span class="scene-loc" id="scene-loc"></span>
         </div>
 
-        <div class="log-stream case-stream" id="case-stream" aria-live="polite"></div>
+        <div class="log-stream case-stream" id="case-stream" tabindex="0" role="region" aria-label="사건 기록 목록" aria-live="polite"></div>
       </section>
 
       <!-- ③ 행동창: 행동 선언과 판정 -->
@@ -310,7 +310,7 @@
         </div>
 
         <div class="turn-bar" id="turn-bar"></div>
-        <div class="action-stream" id="action-stream" aria-live="polite"></div>
+        <div class="action-stream" id="action-stream" tabindex="0" role="region" aria-label="행동 기록 목록" aria-live="polite"></div>
 
         <div class="composer">
           <div class="action-checks" id="action-checks" hidden></div>
@@ -338,7 +338,7 @@
           <h3>파티 잡담 <small class="head-sub">GM 미전달</small></h3>
           <span class="count" id="chat-count">0</span>
         </div>
-        <div class="chat-stream" id="chat-stream" aria-live="polite"></div>
+        <div class="chat-stream" id="chat-stream" tabindex="0" role="region" aria-label="파티 잡담 목록" aria-live="polite"></div>
         <div class="chat-composer">
           <textarea id="chat-input" rows="1" maxlength="240" placeholder="잡담이나 작전 회의 (GM 미전달)" aria-label="파티 잡담" title="Enter 전송, Shift+Enter 줄바꿈"></textarea>
           <button class="btn btn-ghost btn-sm" id="btn-chat-say" title="채팅 보내기">전송</button>
@@ -372,9 +372,9 @@
 <div class="fx-layer" id="fx-layer" aria-hidden="true"></div>
 <div class="dice-layer" id="dice-layer" aria-hidden="true"></div>
 <div class="whisper-layer" id="whisper-layer" aria-live="polite"></div>
-<div class="toasts" id="toasts" aria-live="polite"></div>
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=2026-12-09-15"></script>
+<script src="/app.js?v=2026-12-09-17"></script>
 </body>
 </html>
