@@ -1644,6 +1644,8 @@ body[data-mood="otherworld"] .panel-case { border-color: var(--blood); }
 }
 .gm-status { font-size: 11.5px; font-weight: 500; color: var(--ink-dim); }
 .gm-status.busy { color: var(--blood-hi); font-weight: 700; }
+.gm-status.err { color: var(--blood-hi); font-weight: 700; }
+.gm-status.warn { color: var(--amber); font-weight: 600; }
 .pending-badge {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;

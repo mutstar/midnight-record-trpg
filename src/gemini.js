@@ -10,6 +10,7 @@ const { MODEL_CHAIN, parseJsonLoose } = require('./game');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const REQUEST_TIMEOUT_MS = 32000;
+const RETRYABLE_KINDS = new Set(['quota', 'overloaded', 'timeout', 'network', 'parse', 'truncated', 'empty', 'other']);
 
 function modelCandidates(preferred) {
   const list = [];
@@ -24,13 +25,33 @@ function classify(status, message, finishReason) {
   if (status === 401 || status === 403) return 'auth';
   if (status === 404) return 'model';
   if (status === 429) return 'quota';
+  if (status === 500 || status === 502 || status === 503 || status === 504) return 'overloaded';
   if (status === 400 && /not found|not supported|unsupported|does not support/i.test(msg)) return 'model';
   if (finishReason === 'SAFETY' || finishReason === 'PROHIBITED_CONTENT') return 'blocked';
   if (finishReason === 'MAX_TOKENS') return 'truncated';
   return 'other';
 }
 
-async function callOnce(apiKey, model, system, user) {
+function hasUsableNarration(json) {
+  if (!json || typeof json !== 'object') return false;
+  return Boolean(String(json.narration || json.text || '').trim());
+}
+
+function buildGenerationConfig(model, { useThinkingCap = true } = {}) {
+  const cfg = {
+    temperature: 0.95,
+    topP: 0.95,
+    maxOutputTokens: 8192,
+    responseMimeType: 'application/json',
+  };
+  // Gemini 3.x Flash는 기본 thinking 토큰이 응답 한도를 잡아먹어 JSON이 잘리거나 지연될 수 있으므로 최소화한다.
+  if (useThinkingCap && /^gemini-3/i.test(String(model || ''))) {
+    cfg.thinkingConfig = { thinkingLevel: 'minimal' };
+  }
+  return cfg;
+}
+
+async function callOnce(apiKey, model, system, user, opts = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res;
@@ -44,12 +65,7 @@ async function callOnce(apiKey, model, system, user) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: {
-          temperature: 0.95,
-          topP: 0.95,
-          maxOutputTokens: 4096,
-          responseMimeType: 'application/json',
-        },
+        generationConfig: buildGenerationConfig(model, opts),
       }),
       signal: controller.signal,
     });
@@ -72,6 +88,9 @@ async function callOnce(apiKey, model, system, user) {
 
   if (!res.ok) {
     const message = (body && body.error && body.error.message) || raw.slice(0, 300) || `HTTP ${res.status}`;
+    if (res.status === 400 && opts.useThinkingCap !== false && /thinking/i.test(message)) {
+      return callOnce(apiKey, model, system, user, { ...opts, useThinkingCap: false });
+    }
     const e = new Error(message);
     e.kind = classify(res.status, message);
     e.status = res.status;
@@ -117,13 +136,17 @@ async function callGm({ apiKey, system, user, preferred }) {
   for (const model of models) {
     try {
       const out = await callOnce(apiKey, model, system, user);
-      if (out.json) return { ...out, attempts };
-      attempts.push({ model, kind: 'parse', message: 'JSON 형식이 아니어서 폐기' });
-      // JSON이 아니면 같은 모델로 한 번 더 시도하지 않고 다음 모델로.
+      if (hasUsableNarration(out.json)) return { ...out, attempts };
+      const kind = out.finishReason === 'MAX_TOKENS' ? 'truncated' : 'parse';
+      attempts.push({
+        model,
+        kind,
+        message: out.json ? 'GM 응답에 서사(narration)가 비어 있어 폐기' : 'JSON 형식이 아니거나 잘려서 폐기',
+      });
     } catch (err) {
       attempts.push({ model, kind: err.kind || 'other', message: err.message });
       if (err.kind === 'auth' || err.kind === 'blocked') break;
-      // model/notfound/quota/network/timeout/empty → 다음 모델
+      // model/notfound/quota/overloaded/network/timeout/empty → 다음 모델
     }
   }
 
@@ -138,13 +161,14 @@ function friendlyError(err) {
   const kind = err && err.kind;
   if (kind === 'nokey') return 'AI GM 열쇠(Gemini API 키)가 없습니다. 방장이 방 설정에서 키를 넣어 주세요.';
   if (kind === 'auth') return 'Gemini API 키가 유효하지 않습니다. 방장이 키를 다시 확인해 주세요.';
-  if (kind === 'quota') return 'Gemini 무료 사용량이 잠시 소진되었습니다. 1분쯤 뒤 다시 시도해 주세요.';
+  if (kind === 'quota') return 'Gemini 무료 사용량이 잠시 소진되었습니다. 잠시 뒤 다시 시도해 주세요.';
+  if (kind === 'overloaded') return 'Gemini 서버가 잠시 혼잡합니다. 잠시 뒤 다시 시도해 주세요.';
   if (kind === 'blocked') return '이 장면의 표현이 Gemini 안전 정책에 걸렸습니다. 행동을 조금 바꿔 다시 진행해 주세요.';
   if (kind === 'timeout') return 'Gemini 응답이 늦습니다. 잠시 뒤 다시 시도해 주세요.';
   if (kind === 'network') return 'Gemini 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.';
-  if (kind === 'truncated') return 'GM 응답이 잘렸습니다. 다시 진행해 주세요.';
+  if (kind === 'truncated' || kind === 'parse') return 'GM 응답 형식이 잠시 깨졌습니다. 다시 진행해 주세요.';
   if (kind === 'model') return '사용 가능한 Gemini 모델을 찾지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
   return `AI GM 호출 실패: ${err && err.message ? err.message : '알 수 없는 오류'}`;
 }
 
-module.exports = { callGm, friendlyError, modelCandidates };
+module.exports = { callGm, friendlyError, modelCandidates, RETRYABLE_KINDS, buildGenerationConfig, hasUsableNarration };

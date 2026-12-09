@@ -37,7 +37,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 const G = require('./src/game');
-const { callGm, friendlyError } = require('./src/gemini');
+const { callGm, friendlyError, RETRYABLE_KINDS } = require('./src/gemini');
 const { createRoomStore } = require('./src/store');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -60,6 +60,7 @@ const rooms = new Map();
 const autoTimers = new Map();
 const AUTO_GM_ACTION_MS = Math.max(0, Number(process.env.AUTO_GM_ACTION_MS ?? 600));
 const AUTO_GM_CHECK_MS = Math.max(0, Number(process.env.AUTO_GM_CHECK_MS ?? 1600));
+const AUTO_GM_RETRY_MS = Math.max(200, Number(process.env.AUTO_GM_RETRY_MS ?? 3500));
 const store = createRoomStore(process.env, { serverKey: Boolean(SERVER_KEY) });
 
 // 서버 기동 직후 저장된 방 목록을 메모리로 복원 (헬스체크를 막지 않도록 비동기 진행)
@@ -214,6 +215,8 @@ function cancelAutoGm(code) {
     clearTimeout(t);
     autoTimers.delete(code);
   }
+  const room = rooms.get(code);
+  if (room && room.gm) room.gm.autoPending = false;
 }
 
 function allActiveSubmitted(room) {
@@ -223,7 +226,7 @@ function allActiveSubmitted(room) {
   return active.every((p) => submitted.has(p.id));
 }
 
-function scheduleAutoGm(room, delayMs) {
+function scheduleAutoGm(room, delayMs, { broadcastNow = true, retryCount = 0 } = {}) {
   if (!room || !room.code) return false;
   if (room.autoGm === false) return false;
   if (room.phase !== 'playing') return false;
@@ -232,20 +235,42 @@ function scheduleAutoGm(room, delayMs) {
 
   const code = room.code;
   cancelAutoGm(code);
+  room.gm.autoPending = true;
+  if (retryCount === 0) {
+    room.gm.lastError = null;
+    room.gm.lastErrorMsg = null;
+  }
   const timer = setTimeout(async () => {
     autoTimers.delete(code);
     const live = rooms.get(code);
-    if (!live || live.autoGm === false || live.phase !== 'playing' || live.gm.busy) return;
-    if (!effectiveKey(live).key) return;
+    if (!live) return;
+    live.gm.autoPending = false;
+    if (live.autoGm === false || live.phase !== 'playing' || live.gm.busy || !effectiveKey(live).key) {
+      broadcast(live, { persist: false });
+      return;
+    }
     live.gm.lastRunAt = Date.now();
     try {
-      await runGm(live, 'turn');
+      const res = await runGm(live, 'turn');
+      if (
+        res &&
+        !res.ok &&
+        retryCount < 1 &&
+        RETRYABLE_KINDS.has(res.errorKind) &&
+        live.autoGm !== false &&
+        live.phase === 'playing' &&
+        !live.gm.busy
+      ) {
+        toast(live, 'AI GM 응답이 잠시 지연되어 곧 자동으로 한 번 더 시도합니다…', 'ok');
+        scheduleAutoGm(live, AUTO_GM_RETRY_MS, { broadcastNow: true, retryCount: retryCount + 1 });
+      }
     } catch (err) {
       console.error('[autoGm]', err);
     }
   }, delayMs);
   if (typeof timer.unref === 'function') timer.unref();
   autoTimers.set(code, timer);
+  if (broadcastNow) broadcast(room, { persist: false });
   return true;
 }
 
@@ -254,7 +279,9 @@ async function runGm(room, mode) {
   if (room.gm.busy) return { ok: false, error: 'AI GM이 이미 장면을 쓰고 있습니다.' };
   const { key, source } = effectiveKey(room);
   if (!key) {
+    const msg = friendlyError({ kind: 'nokey' });
     room.gm.lastError = 'nokey';
+    room.gm.lastErrorMsg = msg;
     if (mode === 'opening') {
       // 키가 없어도 방은 굴러가야 한다: 내장 오프닝 + 안내.
       room.scene.title = room.scene.title || '오프닝';
@@ -272,14 +299,14 @@ async function runGm(room, mode) {
       await store.saveNow(room);
       return { ok: true, local: true };
     }
-    const msg = friendlyError({ kind: 'nokey' });
-    room.gm.lastError = 'nokey';
     toast(room, msg, 'error');
     broadcast(room, { persist: false });
-    return { ok: false, error: msg };
+    return { ok: false, error: msg, errorKind: 'nokey' };
   }
   room.gm.busy = true;
+  room.gm.autoPending = false;
   room.gm.lastError = null;
+  room.gm.lastErrorMsg = null;
   broadcast(room, { persist: false });
 
   try {
@@ -292,14 +319,17 @@ async function runGm(room, mode) {
       emitToPlayer(room, w.playerId, 'whisper', { text: w.text, playerName: w.playerName });
     }
     room.gm.lastError = null;
+    room.gm.lastErrorMsg = null;
     touch(room);
     io.to(room.code).emit('gm:done', { model: out.model, source });
     return { ok: true, model: out.model };
   } catch (err) {
-    room.gm.lastError = err.kind || 'other';
+    const kind = err.kind || 'other';
     const msg = friendlyError(err);
+    room.gm.lastError = kind;
+    room.gm.lastErrorMsg = msg;
     toast(room, msg, 'error');
-    return { ok: false, error: msg };
+    return { ok: false, error: msg, errorKind: kind };
   } finally {
     room.gm.busy = false;
     broadcast(room, { persist: false });
@@ -600,8 +630,8 @@ io.on('connection', (socket) => {
     room.log.push(e);
     room.pending.push(e);
     touch(room);
+    const autoTriggered = allActiveSubmitted(room) ? scheduleAutoGm(room, AUTO_GM_ACTION_MS, { broadcastNow: false }) : false;
     broadcast(room);
-    const autoTriggered = allActiveSubmitted(room) ? scheduleAutoGm(room, AUTO_GM_ACTION_MS) : false;
     if (typeof ack === 'function') ack({ ok: true, autoTriggered });
   });
 
@@ -665,6 +695,8 @@ io.on('connection', (socket) => {
     const check = room.checks.find((c) => c.id === String(payload.checkId || ''));
     if (!check) return typeof ack === 'function' && ack({ ok: false, error: '이미 지난 판정입니다.' });
     if (check.resolved) return typeof ack === 'function' && ack({ ok: false, error: '이미 굴린 판정입니다.' });
+    if (room.gm.busy) return typeof ack === 'function' && ack({ ok: false, error: 'AI GM이 장면을 쓰는 중입니다. 잠시 후 다시 눌러 주세요.' });
+    if (room.phase === 'ended') return typeof ack === 'function' && ack({ ok: false, error: '사건이 종결되었습니다.' });
 
     touchPlayer(player);
     player.metrics = player.metrics || { rolls: 0, crits: 0, actions: 0 };
@@ -723,9 +755,9 @@ io.on('connection', (socket) => {
     );
     touch(room);
     io.to(room.code).emit('dice:event', e);
-    broadcast(room);
     const allChecksDone = room.checks.length > 0 && room.checks.every((c) => Boolean(c.resolved));
-    const autoTriggered = allChecksDone ? scheduleAutoGm(room, AUTO_GM_CHECK_MS) : false;
+    const autoTriggered = allChecksDone ? scheduleAutoGm(room, AUTO_GM_CHECK_MS, { broadcastNow: false }) : false;
+    broadcast(room);
     if (typeof ack === 'function') ack({ ok: true, autoTriggered });
   });
 
@@ -771,7 +803,7 @@ io.on('connection', (socket) => {
       if (room.phase === 'ended') return typeof ack === 'function' && ack({ ok: false, error: '사건이 종결되었습니다. 재시작 투표로 새 사건을 여세요.' });
       touchPlayer(player);
       const now = Date.now();
-      if (now - room.gm.lastRunAt < 2500) {
+      if (!room.gm.lastError && !room.gm.autoPending && now - room.gm.lastRunAt < 2500) {
         return typeof ack === 'function' && ack({ ok: false, error: '조금만 기다렸다 다시 눌러 주세요.' });
       }
       room.gm.lastRunAt = now;
@@ -807,6 +839,7 @@ io.on('connection', (socket) => {
     room.apiKey = key;
     syncKeySource(room);
     room.gm.lastError = null;
+    room.gm.lastErrorMsg = null;
     room.log.push(G.systemEntry('AI GM 열쇠가 이 방에 연결되었다. (키 값은 참가자에게 전송되지 않는다)', 'keys'));
     broadcast(room);
     if (typeof ack === 'function') ack({ ok: true });

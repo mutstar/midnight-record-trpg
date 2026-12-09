@@ -1595,7 +1595,9 @@
     const bar = $('#turn-bar');
     if (!bar) return;
     const submitted = new Set(
-      (turnLog || []).filter((e) => e.type === 'action' && e.kind !== 'say').map((e) => e.playerId)
+      (turnLog || [])
+        .filter((e) => (e.type === 'action' && e.kind !== 'say') || (e.type === 'dice' && e.checkId))
+        .map((e) => e.playerId)
     );
     const count = $('#action-count');
 
@@ -1798,11 +1800,27 @@
       }
     }
 
+    const allChecksResolved = Boolean(room.checks && room.checks.length > 0 && openChecks.length === 0);
     if (room.gm.busy) {
       gm.className = 'gm-status busy';
       gm.textContent = 'AI GM이 장면을 쓰고 있다…';
       btn.disabled = true;
       btn.textContent = '장면 쓰는 중…';
+    } else if (room.gm.autoPending) {
+      gm.className = 'gm-status busy';
+      gm.textContent = room.gm.lastError
+        ? '응답 지연으로 곧 AI GM을 자동으로 한 번 더 시도합니다…'
+        : allChecksResolved
+          ? '판정 완료 — 곧 AI GM이 결과에 맞춰 다음 장면을 진행합니다…'
+          : '행동 접수 완료 — 곧 AI GM이 다음 장면을 진행합니다…';
+      btn.disabled = false;
+      btn.textContent = '지금 바로 진행';
+    } else if (room.gm.lastError && room.phase === 'playing') {
+      gm.className = 'gm-status err';
+      const detail = room.gm.lastErrorMsg || 'AI GM 자동 진행이 잠시 중단되었습니다.';
+      gm.textContent = `${detail} — 「AI GM 다시 시도」를 눌러 이어가세요`;
+      btn.disabled = false;
+      btn.textContent = 'AI GM 다시 시도';
     } else {
       gm.className = 'gm-status';
       if (!room.key.available) {
@@ -1813,6 +1831,9 @@
         gm.textContent = autoOn
           ? '자동 진행 켜짐 — 위 판정 버튼으로 응수하거나, 아래에 다른 행동을 적어 Enter로 진행'
           : '수동 모드 — 위 판정을 굴리거나 아래에 행동을 적은 뒤 「AI GM 진행」을 누르세요';
+      } else if (allChecksResolved) {
+        gm.className = 'gm-status warn';
+        gm.textContent = '판정이 완료되었습니다 — 「AI GM 진행」을 누르면 이 결과로 다음 장면이 열립니다';
       } else if (autoOn) {
         gm.textContent =
           (room.activeCount || 1) <= 1

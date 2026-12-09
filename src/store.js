@@ -154,7 +154,9 @@ function hydrateRoom(raw, { serverKey = false } = {}) {
     vote: null, // 서버 재시작 이전의 미완료 투표는 초기화
     gm: {
       busy: false, // 서버 재시작 시 GM 잠금 상태가 고착되지 않도록 해제
+      autoPending: false,
       lastError: null,
+      lastErrorMsg: null,
       lastModel: raw.gm && raw.gm.lastModel ? raw.gm.lastModel : null,
       lastRunAt: 0,
     },

@@ -7,7 +7,7 @@
 
 const crypto = require('crypto');
 
-const MODEL_CHAIN = ['gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-flash-latest'];
+const MODEL_CHAIN = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-flash-latest'];
 
 const STATS = [
   { id: 'STR', ko: '근력', hint: '때리고 버티고 밀어낸다' },
@@ -270,7 +270,7 @@ function createRoom({ name, theme, hint }) {
     clues: [],
     doom: 0,
     vote: null,
-    gm: { busy: false, lastError: null, lastModel: null, lastRunAt: 0 },
+    gm: { busy: false, autoPending: false, lastError: null, lastErrorMsg: null, lastModel: null, lastRunAt: 0 },
   };
 }
 
@@ -419,9 +419,11 @@ function publicRoom(room, opts = {}) {
         }
       : null,
     gm: {
-      busy: room.gm.busy,
-      lastError: room.gm.lastError,
-      lastModel: room.gm.lastModel,
+      busy: Boolean(room.gm.busy),
+      autoPending: Boolean(room.gm.autoPending),
+      lastError: room.gm.lastError || null,
+      lastErrorMsg: room.gm.lastErrorMsg || null,
+      lastModel: room.gm.lastModel || null,
     },
     key: {
       server: serverKey,
@@ -636,8 +638,25 @@ function buildPrompt(room, mode = 'turn') {
         : '[세계상] 분위기가 커지면 "worldPhase"를 eerie/otherworld로 바꾸고, 구역 상태는 safe/clue/danger/corrupted 중 하나로 표시하라.'
     );
   } else {
+    const resolvedChecks = (room.checks || []).filter((c) => c && c.resolved);
+    if (resolvedChecks.length) {
+      const checkLines = resolvedChecks.map((c) => {
+        const r = c.resolved;
+        const verdict = r.crit ? '대성공(CRITICAL)' : r.fumble ? '대실패(FUMBLE)' : r.success ? '성공' : '실패';
+        const pair = Array.isArray(r.rolls) && r.rolls.length === 2 ? `2d10(${r.rolls[0]}+${r.rolls[1]})` : String(r.value);
+        return `- ${r.playerName} [${c.stat} DC ${c.dc} · ${c.label}] → ${pair}${r.mod ? fmtMod(r.mod) : ''} = ${r.total} (${verdict})`;
+      });
+      parts.push('[이번 턴 판정 결과]', ...checkLines, '');
+    }
     const pending = room.pending.map((e) => `- ${e.playerName}: ${e.text}`).join('\n');
-    parts.push('[이번 턴 플레이어 행동]', pending || '(선언 없음 — 장면을 압박하거나 새로운 사건의 조짐을 제시하라)', '');
+    parts.push(
+      '[이번 턴 플레이어 행동]',
+      pending ||
+        (resolvedChecks.length
+          ? '(별도 추가 선언 없음 — 위 판정 결과에 맞춰 상황을 즉각 전개하라)'
+          : '(선언 없음 — 장면을 압박하거나 새로운 사건의 조짐을 제시하라)'),
+      ''
+    );
     parts.push(
       `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 DOOM 상승폭과 위협 난이도를 조절하고, "storyMemory"를 이번 장면까지 반영해 최신으로 갱신하라.`,
       '[맵] 장면이 다른 구역으로 옮겨가면 "location"에 그 구역 이름을 넣고, 위험이나 단서가 생긴 구역은 "zoneStates"로 표시하라. 새 장소를 열면 "unlockLocations"(기존 구역 해금) 또는 "addNodes"(새 구역 추가)를 써서 지도를 넓혀라.',
@@ -1139,7 +1158,7 @@ function resetSession(room) {
   room.storyMemory = emptyStoryMemory();
   room.ending = null;
   room.vote = null;
-  room.gm = { busy: false, lastError: null, lastModel: null, lastRunAt: 0 };
+  room.gm = { busy: false, autoPending: false, lastError: null, lastErrorMsg: null, lastModel: null, lastRunAt: 0 };
   for (const p of room.players) {
     p.hp.cur = p.hp.max;
     p.san.cur = p.san.max;

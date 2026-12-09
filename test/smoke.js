@@ -14,6 +14,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { io } = require('socket.io-client');
 const G = require('../src/game');
+const { buildGenerationConfig, hasUsableNarration } = require('../src/gemini');
 const { serializeRoom, hydrateRoom } = require('../src/store');
 
 const PORT = Number(process.env.TEST_PORT || 4781);
@@ -499,6 +500,12 @@ async function main() {
   check('gemini-flash-latest 별칭 포함', G.MODEL_CHAIN.includes('gemini-flash-latest'), G.MODEL_CHAIN.join(' → '));
   check('gemini-3.5-flash-lite 폴백', G.MODEL_CHAIN.includes('gemini-3.5-flash-lite'));
   check('gemini-2.5-flash 폴백', G.MODEL_CHAIN.includes('gemini-2.5-flash'));
+  const g3Cfg = buildGenerationConfig('gemini-3.6-flash');
+  check('Gemini 3.x thinkingLevel minimal 및 8192 토큰 한도 적용',
+    g3Cfg.maxOutputTokens === 8192 && g3Cfg.thinkingConfig && g3Cfg.thinkingConfig.thinkingLevel === 'minimal',
+    JSON.stringify(g3Cfg));
+  check('서사 없는 빈 JSON 응답 거부(폴백 유도)',
+    hasUsableNarration({ sceneTitle: '빈 응답' }) === false && hasUsableNarration({ narration: '장면이 열린다.' }) === true);
 
   const env = { ...process.env, PORT: String(PORT), NODE_ENV: 'test' };
   delete env.GEMINI_API_KEY;
@@ -823,6 +830,21 @@ async function main() {
     check('프롬프트에 세계상 포함', prompt.user.includes('otherworld'));
     check('프롬프트에 SAN 표기', prompt.user.includes('SAN'));
 
+    room3.checks[0].resolved = {
+      playerId: g1.id,
+      playerName: g1.name,
+      rolls: [4, 6],
+      value: 10,
+      mod: 1,
+      total: 11,
+      success: false,
+      crit: false,
+      fumble: false,
+    };
+    const checkPrompt = G.buildPrompt(room3, 'turn');
+    check('판정 완료 시 프롬프트에 [이번 턴 판정 결과] 명시 주입',
+      checkPrompt.user.includes('[이번 턴 판정 결과]') && checkPrompt.user.includes('2d10(4+6)+1 = 11 (실패)'));
+
     console.log('\n[11] 단위: 파멸도에 따른 세계상 자동 전환');
     const room4 = G.createRoom({ name: '파멸', theme: 'occult' });
     room4.code = '333333';
@@ -982,8 +1004,11 @@ async function main() {
       await ack(s1, 'gm:start', {});
       await ack(s1, 'key:set', { apiKey: KEY_SENTINEL });
 
+      const soloPendingState = once(s1, 'room:state', (st) => st && st.gm && st.gm.autoPending === true);
       const soloAct = await ack(s1, 'log:action', { text: '문을 열어본다' });
-      check('1인 플레이 행동 제출 시 자동 진행 예약', soloAct.ok === true && soloAct.autoTriggered === true);
+      const pendingEv = await soloPendingState;
+      check('1인 플레이 행동 제출 시 자동 진행 예약 + autoPending 브로드캐스트',
+        soloAct.ok === true && soloAct.autoTriggered === true && Boolean(pendingEv && pendingEv.gm && pendingEv.gm.autoPending));
 
       const offRes = await ack(s1, 'room:autoGm', { enabled: false });
       check('자동 진행 OFF 토글', offRes.ok === true && offRes.autoGm === false);
