@@ -45,7 +45,7 @@ const SERVER_KEY = (process.env.GEMINI_API_KEY || '').trim() || null;
 const SERVER_MODEL = (process.env.GEMINI_MODEL || '').trim() || null;
 const MAX_PLAYERS = 8;
 const ROOM_IDLE_MS = 6 * 60 * 60 * 1000;
-const AFK_MS = Math.max(500, Number(process.env.AFK_MS || 90000));
+const AFK_MS = Math.max(500, Number(process.env.AFK_MS || 300000));
 
 const app = express();
 app.disable('x-powered-by');
@@ -129,9 +129,11 @@ function touch(room) {
 
 function refreshAfk(room) {
   const now = Date.now();
+  const connectedCount = room.players.filter((p) => p.connected).length;
   let changed = false;
   for (const p of room.players) {
-    const idle = p.connected && now - (p.lastActive || now) > AFK_MS;
+    // 1인 플레이(접속자 1명 이하)에서는 이야기 읽는 도중 자리비움 처리하지 않는다.
+    const idle = connectedCount > 1 && p.connected && now - (p.lastActive || now) > AFK_MS;
     if (p.afk !== idle) {
       p.afk = idle;
       changed = true;
@@ -523,6 +525,14 @@ io.on('connection', (socket) => {
     touch(room);
     broadcast(room);
     if (typeof ack === 'function') ack({ ok: true });
+  });
+
+  socket.on('player:ping', () => {
+    const ctx = context(socket);
+    if (ctx.error) return;
+    const wasAfk = Boolean(ctx.player.afk);
+    touchPlayer(ctx.player);
+    if (wasAfk) broadcast(ctx.room, { persist: false });
   });
 
   socket.on('chat:say', (payload = {}, ack) => {

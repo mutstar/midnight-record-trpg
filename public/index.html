@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-09-9" />
+<link rel="stylesheet" href="/style.css?v=2026-12-09-10" />
 </head>
 <body data-view="home">
 
@@ -282,11 +282,11 @@
             <span class="pending-badge" id="pending-badge" hidden>전달 대기 0</span>
           </div>
           <div class="composer-box">
-            <textarea id="composer-input" rows="2" maxlength="400" placeholder="이번 턴에 할 행동(또는 대사)을 적어 주세요. (Enter 행동 제출 · Shift+Enter 줄바꿈)"></textarea>
+            <textarea id="composer-input" rows="2" maxlength="400" placeholder="캐릭터가 할 행동이나 대사를 자유롭게 적으세요 — AI GM이 바로 반응합니다 (Enter 제출 · Shift+Enter 줄바꿈)"></textarea>
             <div class="composer-buttons">
-              <button class="btn btn-ghost" id="btn-gm-afk" hidden>⏭️ 자리비움 제외</button>
-              <button class="btn btn-ghost" id="btn-act">행동 제출</button>
-              <button class="btn btn-primary" id="btn-gm">AI GM 진행</button>
+              <button class="btn btn-ghost" id="btn-gm-afk" hidden title="자리비움(AFK) 인원을 기다리지 않고 지금 바로 AI GM을 진행합니다">⏭️ 자리비움 제외</button>
+              <button class="btn btn-ghost" id="btn-act" title="입력한 행동을 이번 턴 행동으로 제출합니다 (자동 진행 ON이면 전원 제출 시 AI GM 자동 진행)">행동 제출</button>
+              <button class="btn btn-primary" id="btn-gm" title="제출된 행동과 판정 결과를 모아 AI GM이 다음 장면을 진행합니다">AI GM 진행</button>
             </div>
           </div>
           <div class="suggestions" id="suggestions"></div>
@@ -304,7 +304,7 @@
         <div class="dice-tray is-2d10" id="dice-tray">
           <button class="die-btn die-2d10" id="btn-roll-2d10" type="button">
             <span class="die-pair"><span class="die-shape d10">d10</span><span class="die-plus">+</span><span class="die-shape d10">d10</span></span>
-            <span class="die-2d10-copy"><strong>2d10 굴리기</strong><em>10면체 × 2 · 합 2~20</em></span>
+            <span class="die-2d10-copy"><strong>2d10 자유 굴리기</strong><em>10면체 × 2 · 합 2~20 (10+10 대성공)</em></span>
           </button>
         </div>
 
@@ -337,12 +337,12 @@
       <!-- ④ 채팅창: 파티 잡담 / OOC -->
       <section class="panel panel-chat" data-panel="chat" aria-label="채팅창">
         <div class="panel-head">
-          <h3>PARTY CHAT · 잡담</h3>
+          <h3>PARTY CHAT · 잡담 <small class="head-sub">GM 미전달</small></h3>
           <span class="count" id="chat-count">0</span>
         </div>
         <div class="chat-stream" id="chat-stream" aria-live="polite"></div>
         <div class="chat-composer">
-          <textarea id="chat-input" rows="1" maxlength="240" placeholder="파티 잡담 · OOC" aria-label="파티 잡담" title="Enter 전송 · Shift+Enter 줄바꿈"></textarea>
+          <textarea id="chat-input" rows="1" maxlength="240" placeholder="잡담 · 작전 회의 (GM 미전달)" aria-label="파티 잡담" title="Enter 전송 · Shift+Enter 줄바꿈 · AI GM에게 전달되지 않음"></textarea>
           <button class="btn btn-ghost btn-sm" id="btn-chat-say" title="채팅 보내기">말하기</button>
         </div>
       </section>
@@ -374,6 +374,6 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=2026-12-09-9"></script>
+<script src="/app.js?v=2026-12-09-10"></script>
 </body>
 </html>

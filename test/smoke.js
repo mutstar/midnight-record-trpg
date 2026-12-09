@@ -138,6 +138,13 @@ async function afkSuite() {
     const code = created.code;
     check('AFK 테스트 방 생성', created.ok === true);
 
+    // 1인 플레이에서는 AFK_MS가 지나도 자리비움 처리하지 않음
+    await new Promise((r) => setTimeout(r, 950));
+    const soloSt = await ack(a, 'room:reconnect', { code, playerId: created.playerId, token: created.token });
+    check('1인 플레이는 AFK 시간 지나도 자리비움 미적용',
+      soloSt.ok === true && soloSt.state.players[0].afk === false && soloSt.state.activeCount === 1 && soloSt.state.afkCount === 0,
+      JSON.stringify(soloSt.state && { afk: soloSt.state.players[0].afk, active: soloSt.state.activeCount, afkCount: soloSt.state.afkCount }));
+
     const b = io(BASE2, { transports: ['websocket'], forceNew: true, reconnection: false });
     sockets.push(b);
     await new Promise((r) => b.on('connect', r));
@@ -162,6 +169,15 @@ async function afkSuite() {
     await ack(c, 'dice:roll', { sides: 4 });
     const st2 = await ack(a, 'room:reconnect', { code, playerId: created.playerId, token: created.token });
     check('AFK 멤버 활동 시 즉시 복귀', st2.state.players.find((p) => p.name === '씨').afk === false);
+
+    // 입력 핑(player:ping)으로도 AFK 해제
+    await new Promise((r) => setTimeout(r, 1000));
+    await ack(a, 'dice:roll', { sides: 20 });
+    await ack(b, 'dice:roll', { sides: 8 });
+    c.emit('player:ping');
+    await new Promise((r) => setTimeout(r, 120));
+    const stPing = await ack(a, 'room:reconnect', { code, playerId: created.playerId, token: created.token });
+    check('player:ping 수신 시 AFK 해제', stPing.state.players.find((p) => p.name === '씨').afk === false);
 
     // 다시 C만 잠수
     await new Promise((r) => setTimeout(r, 1000));
@@ -539,6 +555,11 @@ async function main() {
       homeHtml.includes('id="btn-roll-2d10"'));
     check('로비 고정 직업 프리셋 UI 제거(자유 입력 전용)',
       !homeHtml.includes('id="class-grid"') && !homeHtml.includes('id="join-class"'));
+    check('판정 안내·추천 행동·OOC 잡담 안내 문구 포함',
+      appJsText.includes('GM 판정 요구') &&
+      appJsText.includes('ac-guide') &&
+      appJsText.includes('sug-label') &&
+      homeHtml.includes('GM 미전달'));
 
     const roomPage = await fetch(`${BASE}/room/123456`);
     const roomHtml = await roomPage.text();

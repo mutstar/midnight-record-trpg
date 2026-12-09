@@ -234,6 +234,15 @@
   };
 
   let socket = null;
+  let lastPingAt = 0;
+
+  function pingActivity() {
+    if (!socket || !state.socketReady || state.view !== 'room' || !state.room) return;
+    const now = Date.now();
+    if (now - lastPingAt < 30000) return;
+    lastPingAt = now;
+    socket.emit('player:ping');
+  }
 
   // ───────────────────────── 소켓 ─────────────────────────
 
@@ -277,16 +286,17 @@
     });
   }
 
-  function emitAck(event, payload) {
+  function emitAck(event, payload, timeoutMs) {
     return new Promise((resolve) => {
       if (!socket) return resolve({ ok: false, error: '연결이 없습니다.' });
+      const waitMs = timeoutMs || (event === 'gm:start' || event === 'gm:run' ? 60000 : 9000);
       let done = false;
       const timer = setTimeout(() => {
         if (!done) {
           done = true;
           resolve({ ok: false, error: '서버 응답이 없습니다. 연결을 확인해 주세요.' });
         }
-      }, 9000);
+      }, waitMs);
       socket.emit(event, payload, (res) => {
         if (done) return;
         done = true;
@@ -506,8 +516,8 @@
           <span class="die-shape">${dieSvg(20)}</span>
         </span>
         <span class="die-2d10-copy">
-          <strong>2d10 굴리기</strong>
-          <em>20면체 2개(1~10) · 합 2~20 (10+10 대성공)</em>
+          <strong>2d10 자유 굴리기</strong>
+          <em>20면체 × 2 · 합 2~20 (10+10 대성공)</em>
         </span>
       </button>`;
   }
@@ -907,15 +917,45 @@
       box.innerHTML = '';
       return;
     }
+    const me = room.players.find((p) => p.id === state.me.playerId) || null;
+    const autoOn = room.autoGm !== false;
+    const guideText = autoOn
+      ? '클릭 시 2d10 판정 후 바로 다음 장면 진행 · 다른 행동을 하려면 아래 입력창에 직접 적으세요'
+      : '클릭 시 2d10 판정 주사위 굴림 · 다른 행동을 하려면 아래 입력창에 직접 적으세요';
+
     box.hidden = false;
     box.innerHTML =
-      '<span class="ac-label">판정 대기</span>' +
+      `<div class="ac-head">
+        <span class="ac-label">GM 판정 요구 · ${open.length}건</span>
+        <span class="ac-guide">${guideText}</span>
+      </div>` +
+      '<div class="ac-list">' +
       open
-        .map(
-          (c) =>
-            `<button class="ac-btn" data-check="${c.id}" type="button">🎲 [${esc(statKo(c.stat))}(${esc(c.stat)}) 판정 · 2d10 · DC ${c.dc}] 굴리기</button>`
-        )
-        .join('');
+        .map((c) => {
+          const statName = statKo(c.stat);
+          const rawLabel = String(c.label || '').trim();
+          const title = rawLabel && rawLabel !== '판정' ? rawLabel : `${statName}(${c.stat}) 판정`;
+          const target = c.targetPlayerId ? room.players.find((p) => p.id === c.targetPlayerId) : null;
+          const isMineTarget = Boolean(target && target.id === state.me.playerId);
+          const myMod = me && me.mods && typeof me.mods[c.stat] === 'number' ? me.mods[c.stat] : null;
+          const boonTxt = me && me.boon > 0 ? ' (+합류 보정 +2)' : '';
+          const modTxt = myMod != null ? ` 내 보정 ${fmtMod(myMod)}${boonTxt}` : '';
+          const reason = String(c.reason || '').trim();
+          const showReason = Boolean(reason && reason !== title);
+          return `<button class="ac-btn${isMineTarget ? ' is-mine' : ''}" data-check="${c.id}" type="button">
+            <span class="ac-btn-top">
+              <span class="ac-title">🎲 ${esc(title)}</span>
+              ${target ? `<span class="ac-target${isMineTarget ? ' me' : ''}">${isMineTarget ? '내 차례 · ' : '대상 · '}${esc(target.name)}</span>` : ''}
+              <span class="ac-cta">2d10 굴리기 →</span>
+            </span>
+            <span class="ac-btn-meta">
+              <span class="ac-stat-pill">${esc(statName)}(${esc(c.stat)})${esc(modTxt)} · 목표(DC) ${c.dc} 이상 성공</span>
+              ${showReason ? `<span class="ac-reason">${esc(reason)}</span>` : ''}
+            </span>
+          </button>`;
+        })
+        .join('') +
+      '</div>';
     $$('.ac-btn', box).forEach((btn) => {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -923,6 +963,12 @@
         if (!res || !res.ok) {
           btn.disabled = false;
           toast((res && res.error) || '판정을 굴리지 못했습니다.', 'error');
+        } else if (res.autoTriggered) {
+          const gm = $('#gm-status');
+          if (gm && state.room && !state.room.gm.busy) {
+            gm.className = 'gm-status busy';
+            gm.textContent = '판정 완료 — 곧 AI GM이 결과에 맞춰 다음 장면을 진행합니다…';
+          }
         }
       });
     });
@@ -1100,18 +1146,24 @@
       else past.push(e);
     });
 
+    const hasOpenCheck = (room.checks || []).some((c) => !c.resolved);
     let html = '';
     if (!past.length && !current.length) {
       html = `<div class="log-empty small">
-        <b>아직 행동이 없다.</b>
-        이번 턴에 할 행동을 아래에 적고 「행동 제출」을 누르면 GM에게 전달된다.
+        <b>아직 제출된 행동이 없습니다.</b>
+        아래 입력창에 캐릭터의 행동·대사를 적고 Enter를 누르면 AI GM에게 전달됩니다.<br>
+        스토리와 무관한 잡담·작전 회의는 오른쪽 「PARTY CHAT」을 쓰세요.
       </div>`;
     } else {
       html = past.map((e) => entryHtml(e)).join('');
       html += `<div class="turn-divider"><span>이번 턴${current.length ? ` · ${current.length}건` : ''}</span></div>`;
       html += current.length
         ? current.map((e) => entryHtml(e)).join('')
-        : '<p class="stream-empty">아직 이번 턴에 제출된 행동이 없다.</p>';
+        : `<p class="stream-empty">${
+            hasOpenCheck
+              ? '이번 턴 대기 중 — 아래 붉은 「GM 판정 요구」 버튼을 눌러 주사위를 굴리거나, 다른 행동을 직접 입력하세요.'
+              : '이번 턴 대기 중 — 아래 입력창에 캐릭터의 행동·대사를 적거나 추천 행동을 눌러 진행하세요.'
+          }</p>`;
     }
     stream.innerHTML = html;
 
@@ -1186,8 +1238,8 @@
 
     if (!items.length) {
       stream.innerHTML = `<div class="log-empty small">
-        <b>아직 잡담이 없다.</b>
-        사건과 상관없는 이야기·작전 회의는 여기서 나누면 사건창이 깔끔하게 유지된다.
+        <b>파티 잡담 · 작전 회의 (OOC)</b>
+        여기에 적은 대화는 AI GM에게 전달되지 않고 스토리에도 영향을 주지 않습니다. 친구들과 편하게 상의하세요.
       </div>`;
       state.lastChatId = null;
       return;
@@ -1212,25 +1264,38 @@
   function renderChecks(room) {
     const box = $('#check-list');
     if (!room.checks || !room.checks.length) {
-      box.innerHTML = '<p class="check-empty">아직 판정 요구가 없다. GM이 요구하면 여기서 바로 굴릴 수 있다.</p>';
+      box.innerHTML = '<p class="check-empty">GM이 주사위 판정을 요구하면 여기에 표시됩니다. (행동창 위쪽 판정 버튼과 동일)</p>';
       return;
     }
+    const me = room.players.find((p) => p.id === state.me.playerId) || null;
     box.innerHTML = room.checks
       .map((c) => {
+        const statName = statKo(c.stat);
         const target = c.targetPlayerId ? room.players.find((p) => p.id === c.targetPlayerId) : null;
         const done = c.resolved;
+        const myMod = me && me.mods && typeof me.mods[c.stat] === 'number' ? me.mods[c.stat] : null;
+        const modTxt = myMod != null ? ` (${fmtMod(myMod)})` : '';
+        const verdictTxt = done
+          ? done.crit
+            ? '· CRITICAL 성공'
+            : done.fumble
+              ? '· FUMBLE 실패'
+              : done.success
+                ? '· 성공'
+                : '· 실패'
+          : '';
         return `<div class="check-card${done ? ' done' : ''}">
           <div class="check-top">
-            <span class="check-stat">${c.stat}</span>
-            <span class="check-dc">DC ${c.dc}</span>
-            ${target ? `<span class="check-target">대상 ${esc(target.name)}</span>` : ''}
+            <span class="check-stat">${esc(statName)} · ${c.stat}</span>
+            <span class="check-dc">목표 DC ${c.dc}</span>
+            ${target ? `<span class="check-target">대상: ${esc(target.name)}</span>` : ''}
           </div>
           <div class="check-label">${esc(c.label)}</div>
-          ${c.reason ? `<div class="check-reason">${esc(c.reason)}</div>` : ''}
+          ${c.reason && c.reason !== c.label ? `<div class="check-reason">${esc(c.reason)}</div>` : ''}
           ${
             done
-              ? `<div class="check-result ${done.success ? 'win' : 'lose'}">${esc(done.playerName)} · ${Array.isArray(done.rolls) && done.rolls.length === 2 ? `(${done.rolls[0]}+${done.rolls[1]}) ` : ''}${done.value}${done.mod ? fmtMod(done.mod) : ''} = ${done.total} ${done.crit ? '· CRITICAL' : done.fumble ? '· FUMBLE' : ''}</div>`
-              : `<button class="btn btn-ghost btn-sm check-btn" data-check="${c.id}">2d10 + ${c.stat} 굴리기</button>`
+              ? `<div class="check-result ${done.success ? 'win' : 'lose'}">${esc(done.playerName)} · ${Array.isArray(done.rolls) && done.rolls.length === 2 ? `(${done.rolls[0]}+${done.rolls[1]}) ` : ''}${done.value}${done.mod ? fmtMod(done.mod) : ''} = ${done.total} ${verdictTxt}</div>`
+              : `<button class="btn btn-ghost btn-sm check-btn" data-check="${c.id}">🎲 2d10 + ${esc(statName)}${esc(modTxt)} 굴리기</button>`
           }
         </div>`;
       })
@@ -1254,13 +1319,17 @@
       box.innerHTML = '';
       return;
     }
-    box.innerHTML = room.suggestions
-      .map((s) => `<button type="button" class="sug">${esc(s)}</button>`)
-      .join('');
+    box.innerHTML =
+      '<span class="sug-label" title="클릭하면 위 입력창에 자동으로 채워집니다. 수정해서 보낼 수도 있습니다.">추천 행동 (클릭해 입력)</span>' +
+      room.suggestions
+        .map((s) => `<button type="button" class="sug" title="클릭하면 위 입력창에 채워집니다 (수정 후 Enter로 제출)">${esc(s)}</button>`)
+        .join('');
     $$('.sug', box).forEach((btn) => {
       btn.addEventListener('click', () => {
         const input = $('#composer-input');
         input.value = btn.textContent;
+        input.style.height = 'auto';
+        input.style.height = `${Math.min(120, input.scrollHeight)}px`;
         input.focus();
       });
     });
@@ -1296,15 +1365,19 @@
         : '꺼짐 — AI GM 진행 버튼을 직접 눌러 진행 (클릭해 자동 전환)';
     }
 
+    const openChecks = (room.checks || []).filter((c) => !c.resolved);
     const input = $('#composer-input');
     if (input) {
-      if (autoOn && room.key.available && room.phase === 'playing') {
+      if (openChecks.length > 0 && room.phase === 'playing') {
+        input.placeholder =
+          '위 판정을 건너뛰고 다른 행동·대사를 하려면 여기에 직접 입력하세요 (Enter 제출 · Shift+Enter 줄바꿈)';
+      } else if (autoOn && room.key.available && room.phase === 'playing') {
         input.placeholder =
           (room.activeCount || 1) <= 1
-            ? '행동이나 대사를 입력하고 Enter를 누르면 AI GM이 바로 판정·진행합니다 (Shift+Enter 줄바꿈)'
-            : '행동이나 대사를 입력하세요 · 전원 제출 시 AI GM 자동 진행 (Enter 제출 · Shift+Enter 줄바꿈)';
+            ? '캐릭터가 할 행동이나 대사를 입력하고 Enter를 누르면 AI GM이 바로 다음 장면을 진행합니다 (Shift+Enter 줄바꿈)'
+            : '캐릭터의 행동·대사를 입력하세요 · 전원 제출 시 AI GM 자동 진행 (Enter 제출 · Shift+Enter 줄바꿈)';
       } else {
-        input.placeholder = '이번 턴에 할 행동(또는 대사)을 적어 주세요. (Enter 행동 제출 · Shift+Enter 줄바꿈)';
+        input.placeholder = '캐릭터가 할 행동이나 대사를 적어 주세요 (Enter 행동 제출 · Shift+Enter 줄바꿈)';
       }
     }
 
@@ -1319,11 +1392,15 @@
         gm.textContent = 'AI GM 열쇠 없음 · 주사위와 기록은 그대로 쓸 수 있다';
       } else if (room.phase === 'lobby') {
         gm.textContent = '로비 대기 중 · 인원이 모이면 상단 「사건 시작」을 눌러 주세요';
+      } else if (openChecks.length > 0) {
+        gm.textContent = autoOn
+          ? '⚡ 자동 진행 ON · 위 판정 버튼으로 응수하거나, 아래에 다른 행동을 적어 Enter로 진행'
+          : '수동 모드 · 위 판정을 굴리거나 아래에 행동을 적은 뒤 「AI GM 진행」을 누르세요';
       } else if (autoOn) {
         gm.textContent =
           (room.activeCount || 1) <= 1
-            ? '⚡ 자동 진행 ON · 행동 입력(Enter) 또는 판정 클릭 시 AI GM 즉시 진행'
-            : '⚡ 자동 진행 ON · 전원 행동 제출 또는 판정 완료 시 AI GM 자동 진행';
+            ? '⚡ 자동 진행 ON · 행동·대사 입력 후 Enter 시 AI GM 즉시 진행'
+            : '⚡ 자동 진행 ON · 파티원 전원 제출 시 AI GM 자동 진행';
       } else {
         gm.textContent = '수동 모드 · 행동을 쌓고 「AI GM 진행」을 눌러 주세요';
       }
@@ -1436,6 +1513,7 @@
     input.addEventListener('input', () => {
       input.style.height = 'auto';
       input.style.height = `${Math.min(120, input.scrollHeight)}px`;
+      pingActivity();
     });
 
     const chatInput = $('#chat-input');
@@ -1448,6 +1526,7 @@
     chatInput.addEventListener('input', () => {
       chatInput.style.height = 'auto';
       chatInput.style.height = `${Math.min(90, chatInput.scrollHeight)}px`;
+      pingActivity();
     });
 
     $$('.tab-btn').forEach((btn) => {
@@ -1506,7 +1585,7 @@
       const gm = $('#gm-status');
       if (gm && state.room && !state.room.gm.busy) {
         gm.className = 'gm-status busy';
-        gm.textContent = '행동 접수 완료 — 곧 AI GM이 자동으로 판정·진행합니다…';
+        gm.textContent = '행동 접수 완료 — 곧 AI GM이 다음 장면을 진행합니다…';
       }
     }
   }
@@ -1525,13 +1604,6 @@
     }
     input.value = '';
     input.style.height = 'auto';
-    if (res.autoTriggered) {
-      const gm = $('#gm-status');
-      if (gm && state.room && !state.room.gm.busy) {
-        gm.className = 'gm-status busy';
-        gm.textContent = '행동 접수 완료 — 곧 AI GM이 자동으로 판정·진행합니다…';
-      }
-    }
   }
 
   async function copyInvite() {

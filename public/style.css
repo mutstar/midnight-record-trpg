@@ -17,7 +17,7 @@
   --ink: #f3efe6;
   --ink-dim: #cac4b7;
   --ink-faint: #a19b8f;
-  --placeholder: #7c7870;
+  --placeholder: #8f8a80;
 
   /* Borders */
   --line: #2e323c;
@@ -298,7 +298,7 @@ input[type="text"], input[type="password"], input[type="number"], textarea, .sel
   min-width: 0;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-input::placeholder, textarea::placeholder { color: var(--placeholder); }
+input::placeholder, textarea::placeholder { color: var(--placeholder); opacity: 1; }
 input:hover, textarea:hover, .select:hover { border-color: var(--line-hi); }
 input:focus, textarea:focus, .select:focus {
   outline: none;
@@ -951,7 +951,6 @@ textarea { resize: vertical; line-height: 1.6; }
   padding: 12px 16px 12px;
   display: flex; flex-direction: column; gap: 12px;
   background: var(--well);
-  transition: background-color 0.8s ease, box-shadow 0.8s ease;
 }
 
 .entry { animation: rise 0.22s ease both; }
@@ -1066,11 +1065,13 @@ textarea { resize: vertical; line-height: 1.6; }
 /* ── 행동 입력 영역 ── */
 .composer {
   flex: 0 0 auto;
+  max-height: 85%;
+  overflow-y: auto;
   border-top: 1px solid var(--line);
-  padding: 7px 10px 8px;
+  padding: 6px 10px 7px;
   background: var(--panel-2);
 }
-.composer-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; min-height: 16px; }
+.composer-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 3px; min-height: 16px; }
 .gm-status { font-size: 12px; font-weight: 500; color: var(--ink-dim); }
 .gm-status.busy { color: var(--blood-hi); font-weight: 600; }
 .gm-status.busy::before {
@@ -1098,12 +1099,19 @@ textarea { resize: vertical; line-height: 1.6; }
 .composer-buttons { display: flex; justify-content: flex-end; gap: 6px; margin-top: 3px; }
 .composer-buttons .btn { padding: 5px 11px; font-size: 12.5px; }
 
-.suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.suggestions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
 .suggestions:empty { display: none; }
+.sug-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-faint);
+  padding: 2px 2px 2px 0;
+  white-space: nowrap;
+}
 .sug {
-  font-size: 12px; color: var(--ink-dim);
+  font-size: 11.5px; color: var(--ink-dim);
   border: 1px solid var(--line); border-radius: var(--r-xs);
-  padding: 4px 10px; cursor: pointer; background: var(--panel);
+  padding: 3px 8px; cursor: pointer; background: var(--panel);
   transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 .sug:hover { color: var(--ink); border-color: var(--line-hi); background: var(--hover); }
@@ -1481,28 +1489,86 @@ textarea { resize: vertical; line-height: 1.6; }
 /* ═══════════════ 판정 액션 바 ═══════════════ */
 
 .action-checks {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  padding: 8px 10px; margin: 0 0 8px;
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 6px 9px; margin: 0 0 6px;
   border: 1px solid var(--blood-dim);
   border-radius: var(--r-sm);
   background: var(--blood-bg);
 }
 .action-checks[hidden] { display: none; }
+.ac-head {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 8px;
+}
 .ac-label {
-  font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
-  color: var(--blood-hi); padding: 0 4px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--blood-hi); white-space: nowrap;
+}
+.ac-guide {
+  font-size: 11px; line-height: 1.4;
+  color: var(--ink-dim);
+}
+.ac-list {
+  display: flex; flex-direction: column; gap: 5px;
 }
 .ac-btn {
-  flex: 1; min-width: 150px;
+  width: 100%;
+  display: flex; flex-direction: column; gap: 2px;
   border: 1px solid var(--blood-dim);
   border-radius: var(--r-xs);
   background: var(--panel); color: var(--ink);
-  font-size: 12.5px; font-weight: 500; line-height: 1.4;
-  padding: 6px 10px; cursor: pointer; text-align: left;
-  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  font-size: 12.5px; font-weight: 500; line-height: 1.35;
+  padding: 6px 9px; cursor: pointer; text-align: left;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
 }
+.ac-btn.is-mine {
+  border-color: var(--blood);
+  box-shadow: inset 3px 0 0 var(--blood);
+}
+.ac-btn-top {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;
+  width: 100%;
+}
+.ac-title {
+  font-size: 13.5px; font-weight: 700; color: var(--ink);
+  flex: 1 1 auto; min-width: 0;
+}
+.ac-target {
+  font-size: 11px; font-weight: 600;
+  color: var(--ghost); background: var(--ghost-bg);
+  border: 1px solid var(--ghost-border);
+  border-radius: var(--r-xs); padding: 1px 6px; white-space: nowrap;
+}
+.ac-target.me {
+  color: var(--on-blood); background: var(--blood); border-color: var(--blood);
+}
+.ac-cta {
+  font-size: 11.5px; font-weight: 700;
+  color: var(--on-blood); background: var(--blood);
+  border-radius: var(--r-xs); padding: 2px 8px; white-space: nowrap;
+  flex: 0 0 auto;
+}
+.ac-btn-meta {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 8px;
+  font-size: 12px; line-height: 1.45;
+  color: var(--ink-dim);
+}
+.ac-stat-pill {
+  font-weight: 600; color: var(--blood-hi);
+}
+.ac-reason {
+  color: var(--ink-dim);
+}
+.ac-reason::before { content: "— "; color: var(--ink-faint); }
 .ac-btn:hover { background: var(--blood); color: var(--on-blood); border-color: var(--blood); }
-.ac-btn:disabled { opacity: 0.5; cursor: wait; }
+.ac-btn:hover .ac-title,
+.ac-btn:hover .ac-btn-meta,
+.ac-btn:hover .ac-stat-pill,
+.ac-btn:hover .ac-reason,
+.ac-btn:hover .ac-reason::before { color: var(--on-blood); }
+.ac-btn:hover .ac-cta { background: var(--on-blood); color: var(--blood); }
+.ac-btn:hover .ac-target { background: rgba(255, 255, 255, 0.16); color: var(--on-blood); border-color: rgba(255, 255, 255, 0.35); }
+.ac-btn:active { transform: translateY(1px); }
+.ac-btn:disabled { opacity: 0.5; cursor: wait; transform: none; }
 
 /* ═══════════════ 안개 · 세계상 · 분위기(mood) ═══════════════ */
 
@@ -1630,9 +1696,14 @@ body[data-mood="otherworld"] .panel-case { border-color: var(--blood); box-shado
 .room-center > .vote-bar { flex: 0 0 auto; }
 
 .panel-case { flex: 1 1 auto; min-height: 0; }
-.panel-action { flex: 0 0 43%; min-height: 280px; }
+.panel-action { flex: 0 0 49%; min-height: 330px; }
 .panel-dice { flex: 0 1 auto; max-height: 55%; }
 .panel-chat { flex: 1 1 auto; min-height: 160px; }
+.head-sub {
+  font-size: 10.5px; font-weight: 500; color: var(--ink-faint);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 0 6px; margin-left: 4px; vertical-align: middle;
+}
 
 /* ── 행동창 ── */
 .turn-bar {
