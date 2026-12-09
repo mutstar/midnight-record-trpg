@@ -7,10 +7,14 @@
  * 실행: npm test  (끝나면 서버 프로세스를 반드시 종료한다)
  */
 
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { io } = require('socket.io-client');
 const G = require('../src/game');
+const { serializeRoom, hydrateRoom } = require('../src/store');
 
 const PORT = Number(process.env.TEST_PORT || 4781);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -97,6 +101,10 @@ async function afkSuite() {
   const BASE2 = `http://127.0.0.1:${PORT2}`;
   const env = { ...process.env, PORT: String(PORT2), NODE_ENV: 'test', AFK_MS: '800' };
   delete env.GEMINI_API_KEY;
+  delete env.UPSTASH_REDIS_REST_URL;
+  delete env.UPSTASH_REDIS_REST_TOKEN;
+  delete env.STORE_MODE;
+  delete env.DATA_FILE;
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -195,6 +203,280 @@ async function afkSuite() {
   }
 }
 
+async function stopChild(child) {
+  await new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; resolve(); } };
+    if (child.exitCode !== null) return finish();
+    child.once('exit', finish);
+    child.kill('SIGTERM');
+    setTimeout(() => {
+      if (child.exitCode === null) child.kill('SIGKILL');
+      finish();
+    }, 3000);
+  });
+}
+
+async function waitPort(port, child) {
+  const base = `http://127.0.0.1:${port}`;
+  const started = Date.now();
+  while (Date.now() - started < 20000) {
+    if (child.exitCode !== null) throw new Error(`server exited early (${child.exitCode})`);
+    try {
+      const r = await fetch(`${base}/api/status`);
+      if (r.ok) return r.json();
+    } catch {
+      /* wait */
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error(`server on :${port} did not start in time`);
+}
+
+function connectBase(base) {
+  return new Promise((resolve, reject) => {
+    const s = io(base, { transports: ['websocket'], forceNew: true, reconnection: false });
+    const timer = setTimeout(() => reject(new Error('socket connect timeout')), 8000);
+    s.on('connect', () => {
+      clearTimeout(timer);
+      resolve(s);
+    });
+    s.on('connect_error', (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
+
+async function persistenceSuite() {
+  // 1) 단위 검증: 직렬화/복원 및 방장 키 비저장
+  const unitRoom = G.createRoom({ name: '직렬화 단위', theme: 'occult', hint: '지하철' });
+  unitRoom.code = '777777';
+  unitRoom.apiKey = KEY_SENTINEL;
+  unitRoom.gm.busy = true;
+  unitRoom.vote = { initiatorId: 'p1', approvals: ['p1'], startedAt: Date.now() };
+  const up = G.addPlayer(unitRoom, G.buildCharacter({ name: '세이브', classId: 'detective' }));
+  up.connected = true;
+  up.afk = true;
+  unitRoom.clues.push({ id: 'cl1', text: '찢어진 표', at: Date.now(), turn: 1 });
+  unitRoom.doom = 42;
+
+  const snap = serializeRoom(unitRoom);
+  check('직렬화에 방장 API 키 미포함', !JSON.stringify(snap).includes(KEY_SENTINEL));
+  const restored = hydrateRoom(snap, { serverKey: false });
+  check('복원 시 gm.busy 해제', restored.gm.busy === false);
+  check('복원 시 미완료 투표 초기화', restored.vote === null);
+  check('복원 시 connected/afk 초기화', restored.players[0].connected === false && restored.players[0].afk === false);
+  check('복원 시 단서·파멸도·토큰 보존',
+    restored.doom === 42 && restored.clues.length === 1 && restored.players[0].token === up.token);
+
+  // 2) 파일 영속화: 실제 서버 종료 → 재기동 후 재접속 복원
+  const PORT_FILE = Number(process.env.TEST_PORT_FILE || 4783);
+  const BASE_FILE = `http://127.0.0.1:${PORT_FILE}`;
+  const tmpFile = path.join(os.tmpdir(), `midnight-record-smoke-${process.pid}-${Date.now()}.json`);
+  const baseEnv = { ...process.env, NODE_ENV: 'test', STORE_DEBOUNCE_MS: '0' };
+  delete baseEnv.GEMINI_API_KEY;
+  delete baseEnv.GEMINI_MODEL;
+  delete baseEnv.UPSTASH_REDIS_REST_URL;
+  delete baseEnv.UPSTASH_REDIS_REST_TOKEN;
+  delete baseEnv.STORE_MODE;
+  delete baseEnv.DATA_FILE;
+
+  let child1 = null;
+  let child2 = null;
+  const openSockets = [];
+  try {
+    child1 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: { ...baseEnv, PORT: String(PORT_FILE), DATA_FILE: tmpFile },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const stFile = await waitPort(PORT_FILE, child1);
+    check('파일 영속화 모드 보고', stFile.persistence === 'file', JSON.stringify(stFile));
+
+    const sa = await connectBase(BASE_FILE);
+    openSockets.push(sa);
+    const created = await ack(sa, 'lobby:create', {
+      roomName: '재시작 테스트 파일',
+      theme: 'occult',
+      playerName: '서린',
+      classId: 'detective',
+    });
+    const sb = await connectBase(BASE_FILE);
+    openSockets.push(sb);
+    await ack(sb, 'room:join', { code: created.code, playerName: '도윤', classId: 'guard' });
+    await ack(sa, 'gm:start', {});
+    await ack(sa, 'key:set', { apiKey: KEY_SENTINEL });
+    await ack(sa, 'log:action', { text: '복도 끝 비상구를 확인한다' });
+    await ack(sb, 'chat:say', { text: '내일 이어서 하자' });
+    await ack(sa, 'dice:roll', { sides: 20, stat: 'INT', dc: 12, label: '단서 탐색' });
+    await new Promise((r) => setTimeout(r, 150));
+
+    sa.close();
+    sb.close();
+    await stopChild(child1);
+    child1 = null;
+
+    const rawDisk = fs.existsSync(tmpFile) ? fs.readFileSync(tmpFile, 'utf8') : '';
+    check('로컬 JSON 저장 파일 생성됨', rawDisk.includes(created.code));
+    check('저장 파일에 방장 API 키 없음', !rawDisk.includes(KEY_SENTINEL));
+
+    // 서버 재기동 후 토큰 재접속
+    child2 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: { ...baseEnv, PORT: String(PORT_FILE), DATA_FILE: tmpFile },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    await waitPort(PORT_FILE, child2);
+
+    const sa2 = await connectBase(BASE_FILE);
+    openSockets.push(sa2);
+    const rec = await ack(sa2, 'room:reconnect', {
+      code: created.code,
+      playerId: created.playerId,
+      token: created.token,
+    });
+    check('재기동 후 토큰 재접속 성공(파일)', rec.ok === true, JSON.stringify(rec).slice(0, 200));
+    check('재기동 후 방 이름·턴·파티 복원',
+      rec.state && rec.state.name === '재시작 테스트 파일' && rec.state.turn === 1 && rec.state.players.length === 2);
+    check('재기동 후 행동·채팅·주사위 로그 복원',
+      rec.state &&
+      rec.state.log.some((e) => e.type === 'action' && e.text.includes('비상구')) &&
+      rec.state.log.some((e) => e.type === 'dice' && e.label === '단서 탐색') &&
+      rec.state.chat.some((c) => c.text.includes('내일 이어서')));
+    check('재기동 후 방장 키는 미복원(보안)', rec.state && rec.state.key && rec.state.key.room === false);
+
+    sa2.close();
+    await stopChild(child2);
+    child2 = null;
+  } finally {
+    for (const s of openSockets) { try { s.close(); } catch { /* ignore */ } }
+    if (child1) await stopChild(child1);
+    if (child2) await stopChild(child2);
+    try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+  }
+
+  // 3) Upstash Redis REST 프로토콜: 모의 Upstash 서버로 SET(EX)/SCAN/MGET/GET/DEL·재시작 복원 검증
+  const kv = new Map();
+  const cmdLog = [];
+  const MOCK_TOKEN = 'test_upstash_secret_token';
+  const mockServer = http.createServer((req, res) => {
+    if (req.headers.authorization !== `Bearer ${MOCK_TOKEN}`) {
+      res.writeHead(401, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ error: 'unauthorized' }));
+    }
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const args = JSON.parse(body || '[]');
+        const cmd = String(args[0] || '').toUpperCase();
+        cmdLog.push(args);
+        let result = null;
+        if (cmd === 'SET') {
+          kv.set(String(args[1]), { value: String(args[2]), ex: args[3] === 'EX' ? Number(args[4]) : null });
+          result = 'OK';
+        } else if (cmd === 'GET') {
+          const hit = kv.get(String(args[1]));
+          result = hit ? hit.value : null;
+        } else if (cmd === 'DEL') {
+          result = kv.delete(String(args[1])) ? 1 : 0;
+        } else if (cmd === 'SCAN') {
+          const pattern = String(args[3] || '*').replace(/\*$/, '');
+          const keys = Array.from(kv.keys()).filter((k) => k.startsWith(pattern));
+          result = ['0', keys];
+        } else if (cmd === 'MGET') {
+          result = args.slice(1).map((k) => {
+            const hit = kv.get(String(k));
+            return hit ? hit.value : null;
+          });
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ result }));
+      } catch (e) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: e.message }));
+      }
+    });
+  });
+
+  await new Promise((resolve) => mockServer.listen(0, '127.0.0.1', resolve));
+  const mockUrl = `http://127.0.0.1:${mockServer.address().port}`;
+  const PORT_UP = Number(process.env.TEST_PORT_UPSTASH || 4784);
+  const BASE_UP = `http://127.0.0.1:${PORT_UP}`;
+  const upEnv = {
+    ...baseEnv,
+    PORT: String(PORT_UP),
+    UPSTASH_REDIS_REST_URL: mockUrl,
+    UPSTASH_REDIS_REST_TOKEN: MOCK_TOKEN,
+    ROOM_TTL_SEC: '604800',
+  };
+
+  let upChild1 = null;
+  let upChild2 = null;
+  const upSockets = [];
+  try {
+    upChild1 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: upEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const stUp = await waitPort(PORT_UP, upChild1);
+    check('Upstash 영속화 모드 보고', stUp.persistence === 'upstash' && stUp.roomTtlDays === 7, JSON.stringify(stUp));
+
+    const ua = await connectBase(BASE_UP);
+    upSockets.push(ua);
+    const created = await ack(ua, 'lobby:create', {
+      roomName: '클라우드 영속화 사건',
+      theme: 'occult',
+      playerName: '하린',
+      classId: 'medium',
+    });
+    await ack(ua, 'log:action', { text: '지하철 노선도를 뜯어본다' });
+    await ack(ua, 'chat:say', { text: '슬립 걸려도 살아남아라' });
+    await new Promise((r) => setTimeout(r, 150));
+
+    const stored = kv.get(`mr:room:${created.code}`);
+    check('Upstash SET + EX TTL 저장 확인', Boolean(stored && stored.ex === 604800));
+
+    ua.close();
+    await stopChild(upChild1);
+    upChild1 = null;
+
+    // 서버 재기동 → Upstash에서 자동 복원
+    upChild2 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: upEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const stUp2 = await waitPort(PORT_UP, upChild2);
+    check('Upstash 재기동 직후 방 목록 복원', stUp2.rooms >= 1, JSON.stringify(stUp2));
+
+    const ua2 = await connectBase(BASE_UP);
+    upSockets.push(ua2);
+    const rec2 = await ack(ua2, 'room:reconnect', {
+      code: created.code,
+      playerId: created.playerId,
+      token: created.token,
+    });
+    check('Upstash 재기동 후 토큰 재접속 성공', rec2.ok === true);
+    check('Upstash 재기동 후 사건·채팅 내용 보존',
+      rec2.state &&
+      rec2.state.name === '클라우드 영속화 사건' &&
+      rec2.state.log.some((e) => e.text && e.text.includes('노선도')) &&
+      rec2.state.chat.some((c) => c.text.includes('슬립 걸려도')));
+
+    // 마지막 참가자 퇴장 → Upstash DEL 호출로 정리
+    const left = await ack(ua2, 'room:leave', {});
+    check('마지막 참가자 퇴장 시 Upstash DEL 정리', left.ok === true && !kv.has(`mr:room:${created.code}`));
+
+    ua2.close();
+    await stopChild(upChild2);
+    upChild2 = null;
+  } finally {
+    for (const s of upSockets) { try { s.close(); } catch { /* ignore */ } }
+    if (upChild1) await stopChild(upChild1);
+    if (upChild2) await stopChild(upChild2);
+    mockServer.close();
+  }
+}
+
 async function main() {
   console.log('\n[0] 모델 폴백 설정');
   check('기본 모델 gemini-3.8-flash', G.MODEL_CHAIN[0] === 'gemini-3.8-flash', G.MODEL_CHAIN.join(' → '));
@@ -205,6 +487,10 @@ async function main() {
   const env = { ...process.env, PORT: String(PORT), NODE_ENV: 'test' };
   delete env.GEMINI_API_KEY;
   delete env.GEMINI_MODEL;
+  delete env.UPSTASH_REDIS_REST_URL;
+  delete env.UPSTASH_REDIS_REST_TOKEN;
+  delete env.STORE_MODE;
+  delete env.DATA_FILE;
 
   const child = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env,
@@ -545,7 +831,10 @@ async function main() {
     console.log('\n[13] 자리비움(AFK) · 투표 분모 제외');
     await afkSuite();
 
-    console.log('\n[14] 정리');
+    console.log('\n[14] 방 상태 영속화 (파일 · Upstash Redis REST · 재시작 복원)');
+    await persistenceSuite();
+
+    console.log('\n[15] 정리');
     const left = await ack(b, 'room:leave', {});
     check('나가기 ack', left.ok === true);
     check('서버 오류 로그 없음', !/Unhandled|Error:/.test(serverLog), serverLog.slice(0, 400));

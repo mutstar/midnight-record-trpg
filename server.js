@@ -4,16 +4,41 @@
  * 자정기록 (MIDNIGHT RECORD)
  * 현대 오컬트 × 라이트 D&D · 실시간 멀티플레이 AI GM TRPG
  *
- * 서버: Express + Socket.io. 방 상태는 프로세스 메모리에만 존재한다.
+ * 서버: Express + Socket.io. 방 상태는 Upstash Redis(설정 시) 또는 로컬 파일에 자동 영속화된다.
  */
 
+const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const express = require('express');
 const { Server } = require('socket.io');
 
+// 로컬 실행 시 .env 자동 로드 (NODE_ENV=test 에서는 테스트 격리를 위해 건너뜀)
+if (process.env.NODE_ENV !== 'test') {
+  const envPath = path.join(__dirname, '.env');
+  if (fs.existsSync(envPath)) {
+    try {
+      for (const raw of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line || line.startsWith('#')) continue;
+        const eq = line.indexOf('=');
+        if (eq <= 0) continue;
+        const k = line.slice(0, eq).trim();
+        let v = line.slice(eq + 1).trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+          v = v.slice(1, -1);
+        }
+        if (k && process.env[k] === undefined) process.env[k] = v;
+      }
+    } catch {
+      /* ignore malformed .env */
+    }
+  }
+}
+
 const G = require('./src/game');
 const { callGm, friendlyError } = require('./src/gemini');
+const { createRoomStore } = require('./src/store');
 
 const PORT = Number(process.env.PORT || 3000);
 const SERVER_KEY = (process.env.GEMINI_API_KEY || '').trim() || null;
@@ -32,6 +57,33 @@ const publicDir = path.join(__dirname, 'public');
 app.use(express.static(publicDir, { maxAge: 0, etag: true, lastModified: true }));
 
 const rooms = new Map();
+const store = createRoomStore(process.env, { serverKey: Boolean(SERVER_KEY) });
+
+// 서버 기동 직후 저장된 방 목록을 메모리로 복원 (헬스체크를 막지 않도록 비동기 진행)
+const storeReady = (async () => {
+  const savedRooms = await store.loadAll();
+  for (const r of savedRooms) {
+    if (!rooms.has(r.code)) rooms.set(r.code, r);
+  }
+  if (savedRooms.length > 0) {
+    console.log(`[자정기록] 저장소에서 방 ${savedRooms.length}개 복원됨 (${store.mode})`);
+  }
+  return savedRooms.length;
+})().catch((err) => {
+  console.warn(`[자정기록] 저장소 초기 복구 경고: ${err && err.message ? err.message : err}`);
+  return 0;
+});
+
+async function getOrLoadRoom(code) {
+  if (!code) return null;
+  await storeReady;
+  const existing = rooms.get(code);
+  if (existing) return existing;
+  const loaded = await store.load(code);
+  if (!loaded) return null;
+  rooms.set(loaded.code, loaded);
+  return loaded;
+}
 
 app.get('/api/status', (_req, res) => {
   res.json({
@@ -42,6 +94,8 @@ app.get('/api/status', (_req, res) => {
     models: G.MODEL_CHAIN,
     rooms: rooms.size,
     maxPlayers: MAX_PLAYERS,
+    persistence: store.mode,
+    roomTtlDays: Math.round(store.ttlSec / 86400),
   });
 });
 
@@ -95,9 +149,10 @@ function emitToPlayer(room, playerId, event, payload) {
   }
 }
 
-function broadcast(room) {
+function broadcast(room, { persist = true, immediate = false } = {}) {
   refreshAfk(room);
   io.to(room.code).emit('room:state', G.publicRoom(room, { serverKey: Boolean(SERVER_KEY) }));
+  if (persist) store.scheduleSave(room, { immediate });
 }
 
 function toast(room, text, kind = 'error') {
@@ -165,18 +220,19 @@ async function runGm(room, mode) {
       );
       room.phase = 'playing';
       room.turn += 1;
-      broadcast(room);
+      broadcast(room, { persist: false });
+      await store.saveNow(room);
       return { ok: true, local: true };
     }
     const msg = friendlyError({ kind: 'nokey' });
     room.gm.lastError = 'nokey';
     toast(room, msg, 'error');
-    broadcast(room);
+    broadcast(room, { persist: false });
     return { ok: false, error: msg };
   }
   room.gm.busy = true;
   room.gm.lastError = null;
-  broadcast(room);
+  broadcast(room, { persist: false });
 
   try {
     const { system, user } = G.buildPrompt(room, mode);
@@ -198,7 +254,8 @@ async function runGm(room, mode) {
     return { ok: false, error: msg };
   } finally {
     room.gm.busy = false;
-    broadcast(room);
+    broadcast(room, { persist: false });
+    await store.saveNow(room);
   }
 }
 
@@ -213,7 +270,7 @@ function passRestartVote(room) {
       'restart'
     )
   );
-  broadcast(room);
+  broadcast(room, { immediate: true });
   toast(room, '재시작 투표가 통과되어 사건이 초기화되었습니다.', 'ok');
 }
 
@@ -238,8 +295,9 @@ function reconcileVote(room) {
 // ────────────────────────────── 소켓 ──────────────────────────────
 
 io.on('connection', (socket) => {
-  socket.on('lobby:create', (payload = {}, ack) => {
+  socket.on('lobby:create', async (payload = {}, ack) => {
     try {
+      await storeReady;
       if (rooms.size >= 500) {
         if (typeof ack === 'function') ack({ ok: false, error: '서버에 방이 너무 많습니다. 잠시 뒤 다시 시도해 주세요.' });
         return;
@@ -276,6 +334,7 @@ io.on('connection', (socket) => {
       rooms.set(room.code, room);
       socket.join(room.code);
       socket.data.session = { code: room.code, playerId: player.id };
+      await store.saveNow(room);
 
       if (typeof ack === 'function') {
         ack({
@@ -286,16 +345,16 @@ io.on('connection', (socket) => {
           state: G.publicRoom(room, { serverKey: Boolean(SERVER_KEY) }),
         });
       }
-      broadcast(room);
+      broadcast(room, { persist: false });
     } catch (err) {
       if (typeof ack === 'function') ack({ ok: false, error: '방을 만들지 못했습니다.' });
     }
   });
 
-  socket.on('room:join', (payload = {}, ack) => {
+  socket.on('room:join', async (payload = {}, ack) => {
     try {
       const code = String(payload.code || '').replace(/\D/g, '').slice(0, 6);
-      const room = rooms.get(code);
+      const room = await getOrLoadRoom(code);
       if (!room) {
         if (typeof ack === 'function') ack({ ok: false, error: '그 코드의 사건 파일이 없습니다. 코드를 확인해 주세요.' });
         return;
@@ -334,6 +393,7 @@ io.on('connection', (socket) => {
 
       socket.join(room.code);
       socket.data.session = { code: room.code, playerId: player.id };
+      await store.saveNow(room);
 
       if (typeof ack === 'function') {
         ack({
@@ -344,15 +404,16 @@ io.on('connection', (socket) => {
           state: G.publicRoom(room, { serverKey: Boolean(SERVER_KEY) }),
         });
       }
-      broadcast(room);
+      broadcast(room, { persist: false });
     } catch (err) {
       if (typeof ack === 'function') ack({ ok: false, error: '입장하지 못했습니다.' });
     }
   });
 
-  socket.on('room:reconnect', (payload = {}, ack) => {
+  socket.on('room:reconnect', async (payload = {}, ack) => {
     try {
-      const room = rooms.get(String(payload.code || '').slice(0, 6));
+      const code = String(payload.code || '').replace(/\D/g, '').slice(0, 6);
+      const room = await getOrLoadRoom(code);
       const player = room && G.findPlayer(room, String(payload.playerId || ''));
       if (!room || !player || player.token !== String(payload.token || '')) {
         if (typeof ack === 'function') ack({ ok: false, error: '이전 세션을 찾지 못했습니다.' });
@@ -716,7 +777,7 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
-  socket.on('room:leave', (_payload, ack) => {
+  socket.on('room:leave', async (_payload, ack) => {
     const ctx = context(socket);
     if (ctx.error) return typeof ack === 'function' && ack({ ok: false, error: ctx.error });
     const { room, player } = ctx;
@@ -730,9 +791,10 @@ io.on('connection', (socket) => {
     socket.data.session = null;
     if (room.players.length === 0) {
       rooms.delete(room.code);
+      await store.removeNow(room.code);
     } else {
       if (room.vote) reconcileVote(room);
-      broadcast(room);
+      broadcast(room, { immediate: true });
     }
     if (typeof ack === 'function') ack({ ok: true });
   });
@@ -760,12 +822,13 @@ setInterval(() => {
     if (flipped) {
       reconcileVote(room);
       changed = true;
-      broadcast(room);
+      broadcast(room, { persist: false });
     }
   }
   if (changed) io.emit('afk:tick', { at: Date.now() });
 }, 15000).unref();
 
+// 유휴 방은 메모리에서만 내리고, 영속 스토어에는 TTL 동안 보관한다 (내일 다시 이어하기 가능)
 setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms) {
@@ -778,10 +841,29 @@ process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection]', err);
 });
 
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try {
+    await Promise.race([
+      store.flush(),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  } catch {
+    /* ignore flush failure on exit */
+  }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 1000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+
 server.listen(PORT, () => {
   const addr = server.address();
   console.log(`[자정기록] listening on :${typeof addr === 'object' && addr ? addr.port : PORT}`);
   console.log(`[자정기록] server Gemini key: ${SERVER_KEY ? 'yes' : 'no (방장 키 사용 가능)'}`);
+  console.log(`[자정기록] persistence: ${store.mode} (TTL ${Math.round(store.ttlSec / 86400)}d)`);
 });
 
-module.exports = { app, server, rooms };
+module.exports = { app, server, rooms, store };

@@ -52,10 +52,14 @@ GEMINI_API_KEY=AIza... npm start
 1. 이 폴더를 GitHub 저장소에 push
 2. Render → **New → Blueprint** → 저장소 선택 → `render.yaml` 자동 인식
 3. 대시보드에서 `GEMINI_API_KEY` 값 입력(선택 — 비워두면 방장 키 모드)
-4. 배포가 끝나면 `https://<서비스>.onrender.com` 링크를 친구에게 공유
+4. **(권장) 방 상태 영속화(자동 세이브) 연결**:
+   - [Upstash Console](https://console.upstash.com)에서 무료 Redis DB 생성 (Render와 같은 **Singapore** 리전 추천)
+   - DB 화면의 **REST API** 탭에서 `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`을 복사해 Render 환경변수에 추가
+   - 연결되면 Render가 15분 유휴로 슬립되거나 새 버전을 배포해도 방 코드·사건 로그·캐릭터·채팅이 최대 7일간 자동 복원됩니다 (방장 개인 API 키는 보안상 외부 DB에 저장하지 않음).
+5. 배포가 끝나면 `https://<서비스>.onrender.com` 링크를 친구에게 공유
 
 무료 플랜은 일정 시간 요청이 없으면 잠들고, 첫 접속에 수십 초가 걸릴 수 있습니다.
-WebSocket(Socket.io)은 Render에서 그대로 동작합니다.
+WebSocket(Socket.io)은 Render에서 그대로 동작하며, 로컬 PC에서 실행할 때는 Upstash 키가 없어도 `data/rooms.json`에 자동 저장됩니다.
 
 ---
 

@@ -208,6 +208,8 @@
     selectedClass: 'detective',
     createStats: null,
     serverKey: false,
+    persistence: 'memory',
+    roomTtlDays: 7,
     view: 'home',
     room: null,
     me: { code: null, playerId: null, token: null },
@@ -308,6 +310,8 @@
       meta = await cRes.json();
       const status = await sRes.json();
       state.serverKey = Boolean(status.serverKey);
+      state.persistence = status.persistence || 'memory';
+      state.roomTtlDays = Number(status.roomTtlDays) || 7;
     } catch {
       showFormError('create', '서버에 연결하지 못했습니다. 잠시 뒤 새로고침해 주세요.');
       return;
@@ -360,9 +364,16 @@
     const el = $('#server-note');
     if (!el) return;
     el.hidden = false;
-    el.textContent = state.serverKey
+    const keyPart = state.serverKey
       ? '✓ 서버 공용 Gemini 열쇠 연결됨 — 키 입력 없이 바로 시작'
       : '서버 열쇠 없음 — 방장이 Gemini API 키를 넣으면 AI GM이 작동합니다';
+    const savePart =
+      state.persistence === 'upstash'
+        ? ` · 클라우드 자동 저장 (${state.roomTtlDays}일 보관)`
+        : state.persistence === 'file'
+          ? ` · 로컬 자동 저장 (${state.roomTtlDays}일 보관)`
+          : '';
+    el.textContent = `${keyPart}${savePart}`;
     el.style.color = state.serverKey ? '' : 'var(--ink-faint)';
     el.style.background = state.serverKey ? '' : 'rgba(236,230,217,0.03)';
     el.style.borderColor = state.serverKey ? '' : 'var(--line)';

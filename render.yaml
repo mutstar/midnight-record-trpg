@@ -13,5 +13,12 @@ services:
         value: 22.11.0
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.6-flash
+      # Render 무료 플랜 슬립·재배포에도 방 상태를 유지하려면 Upstash Redis(무료) REST 키를 넣으세요.
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
       # 무료 티어에서도 AI GM을 쓰려면 위 키를 Render 대시보드에서 넣으세요.
       # 비워두면 각 방의 방장이 자기 키를 입력해 쓸 수 있습니다.
