@@ -10,6 +10,8 @@ const { MODEL_CHAIN, parseJsonLoose } = require('./game');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const REQUEST_TIMEOUT_MS = 32000;
+const IMAGE_TIMEOUT_MS = 24000;
+const IMAGE_MODEL_CHAIN = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
 const RETRYABLE_KINDS = new Set(['quota', 'overloaded', 'timeout', 'network', 'parse', 'truncated', 'empty', 'other']);
 
 function modelCandidates(preferred) {
@@ -171,4 +173,71 @@ function friendlyError(err) {
   return `AI GM 호출 실패: ${err && err.message ? err.message : '알 수 없는 오류'}`;
 }
 
-module.exports = { callGm, friendlyError, modelCandidates, RETRYABLE_KINDS, buildGenerationConfig, hasUsableNarration };
+async function generateIllustration({ apiKey, roomTitle, sceneTitle, narration, location, mood, theme }) {
+  if (!apiKey) return null;
+  const moodDesc = {
+    calm: 'quiet atmospheric lighting, cinematic editorial illustration',
+    mystery: 'moody noir lighting, subtle intrigue, cool slate shadows',
+    tense: 'dramatic chiaroscuro lighting, high tension moment',
+    horror: 'eerie nocturnal atmosphere, stark shadows, unsettling stillness',
+    otherworld: 'surreal crimson and indigo twilight, liminal space atmosphere',
+  }[mood] || 'cinematic editorial illustration';
+
+  const snippet = String(narration || '').replace(/\s+/g, ' ').trim().slice(0, 340);
+  const prompt = [
+    'Create a single wide 16:9 atmospheric editorial book illustration depicting the key situation of this Korean tabletop RPG story.',
+    `Story title: ${roomTitle || 'Untitled Story'}`,
+    sceneTitle ? `Current scene: ${sceneTitle}` : '',
+    location ? `Location: ${location}` : '',
+    `Visual mood: ${moodDesc}`,
+    snippet ? `Situation summary: ${snippet}` : '',
+    'Style: refined painterly ink-and-wash graphic novel illustration, rich environmental storytelling, strong focal composition.',
+    'STRICT RULE: absolutely NO text, NO letters, NO speech bubbles, NO UI elements, NO watermarks.',
+  ].filter(Boolean).join('\n');
+
+  for (const model of IMAGE_MODEL_CHAIN) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), IMAGE_TIMEOUT_MS);
+    try {
+      const res = await fetch(`${API_BASE}/${encodeURIComponent(model)}:generateContent`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'] },
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) continue;
+      const body = await res.json().catch(() => null);
+      const parts = body && body.candidates && body.candidates[0] && body.candidates[0].content && body.candidates[0].content.parts;
+      if (!Array.isArray(parts)) continue;
+      const imgPart = parts.find((p) => p && p.inlineData && p.inlineData.data);
+      if (!imgPart) continue;
+      const mime = String(imgPart.inlineData.mimeType || 'image/png');
+      if (!/^image\/(png|jpeg|webp)$/i.test(mime)) continue;
+      const dataUrl = `data:${mime};base64,${imgPart.inlineData.data}`;
+      if (dataUrl.length > 1_800_000) continue;
+      return { dataUrl, model };
+    } catch {
+      /* fallback to next model or SVG */
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+module.exports = {
+  callGm,
+  generateIllustration,
+  friendlyError,
+  modelCandidates,
+  RETRYABLE_KINDS,
+  IMAGE_MODEL_CHAIN,
+  buildGenerationConfig,
+  hasUsableNarration,
+};

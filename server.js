@@ -37,7 +37,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 const G = require('./src/game');
-const { callGm, friendlyError, RETRYABLE_KINDS } = require('./src/gemini');
+const { callGm, generateIllustration, friendlyError, RETRYABLE_KINDS } = require('./src/gemini');
 const { createRoomStore } = require('./src/store');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -61,6 +61,61 @@ const autoTimers = new Map();
 const AUTO_GM_ACTION_MS = Math.max(0, Number(process.env.AUTO_GM_ACTION_MS ?? 600));
 const AUTO_GM_CHECK_MS = Math.max(0, Number(process.env.AUTO_GM_CHECK_MS ?? 1600));
 const AUTO_GM_RETRY_MS = Math.max(200, Number(process.env.AUTO_GM_RETRY_MS ?? 3500));
+const ILLUS_COOLDOWN_MS = 15000;
+const illusLastAt = new Map();
+
+function triggerSceneIllustration(room, { forceAi = false, narration = '' } = {}) {
+  if (!room) return;
+  const keepAi = !forceAi && room.illustration && room.illustration.source === 'ai' && room.illustration.dataUrl;
+  const base = G.buildSceneIllustrationMeta(room, keepAi ? {
+    dataUrl: room.illustration.dataUrl,
+    source: 'ai',
+    model: room.illustration.model || null,
+  } : {});
+  room.illustration = base;
+
+  const { key } = effectiveKey(room);
+  const shouldGenerateAi = Boolean(key) && (forceAi || !keepAi);
+  if (!shouldGenerateAi || process.env.NODE_ENV === 'test') return;
+
+  room.illustration.loading = true;
+  const roomCode = room.code;
+  const targetTurn = room.turn;
+  const promptArgs = {
+    apiKey: key,
+    roomTitle: room.name,
+    sceneTitle: base.sceneTitle,
+    narration: narration || (room.scene && room.scene.summary) || room.hint || '',
+    location: base.location,
+    mood: room.mood || 'calm',
+    theme: room.theme,
+  };
+
+  generateIllustration(promptArgs)
+    .then((img) => {
+      const live = rooms.get(roomCode);
+      if (!live || live.phase === 'lobby') return;
+      if (!live.illustration) return;
+      if (img && img.dataUrl && (forceAi || live.turn >= targetTurn)) {
+        live.illustration = G.buildSceneIllustrationMeta(live, {
+          dataUrl: img.dataUrl,
+          source: 'ai',
+          model: img.model,
+          loading: false,
+        });
+      } else {
+        live.illustration.loading = false;
+      }
+      broadcast(live, { persist: true });
+    })
+    .catch(() => {
+      const live = rooms.get(roomCode);
+      if (live && live.illustration) {
+        live.illustration.loading = false;
+        broadcast(live, { persist: false });
+      }
+    });
+}
 const store = createRoomStore(process.env, { serverKey: Boolean(SERVER_KEY) });
 
 // 서버 기동 직후 저장된 방 목록을 메모리로 복원 (헬스체크를 막지 않도록 비동기 진행)
@@ -295,6 +350,7 @@ async function runGm(room, mode) {
       );
       room.phase = 'playing';
       room.turn += 1;
+      triggerSceneIllustration(room, { forceAi: false, narration: G.cannedOpening(room) });
       broadcast(room, { persist: false });
       await store.saveNow(room);
       return { ok: true, local: true };
@@ -320,6 +376,7 @@ async function runGm(room, mode) {
     }
     room.gm.lastError = null;
     room.gm.lastErrorMsg = null;
+    triggerSceneIllustration(room, { forceAi: mode === 'opening', narration: normalized.narration });
     touch(room);
     io.to(room.code).emit('gm:done', { model: out.model, source });
     return { ok: true, model: out.model };
@@ -727,6 +784,8 @@ io.on('connection', (socket) => {
       at: Date.now(),
     };
 
+    const statKoLabel = (G.STATS.find((s) => s.id === check.stat) || { ko: check.stat }).ko;
+    const verdictKo = crit ? '대성공' : fumble ? '대실패' : success ? '성공' : '실패';
     const e = G.entry('dice', {
       playerId: player.id,
       playerName: player.name,
@@ -737,7 +796,7 @@ io.on('connection', (socket) => {
       value,
       mod,
       stat: check.stat,
-      statKo: G.STATS.find((s) => s.id === check.stat).ko,
+      statKo: statKoLabel,
       total,
       dc: check.dc,
       success,
@@ -747,12 +806,12 @@ io.on('connection', (socket) => {
       checkId: check.id,
     });
     room.log.push(e);
-    room.log.push(
-      G.systemEntry(
-        `판정 — ${player.name} ${check.stat} DC ${check.dc} → 2d10(${rolls[0]}+${rolls[1]})${mod ? G.fmtMod(mod) : ''} = ${total} ${success ? '성공' : '실패'}${crit ? ' (크리티컬)' : fumble ? ' (대실패)' : ''}${boonBonus ? ' · 합류 보정 +2' : ''}`,
-        success ? 'success' : 'fail'
-      )
+    const sysEntry = G.systemEntry(
+      `판정 — ${player.name} ${statKoLabel} ${total} = ${verdictKo} (목표 ${check.dc})${boonBonus ? ' · 합류 보정 +2' : ''}`,
+      success ? 'success' : 'fail'
     );
+    sysEntry.checkId = check.id;
+    room.log.push(sysEntry);
     touch(room);
     io.to(room.code).emit('dice:event', e);
     const allChecksDone = room.checks.length > 0 && room.checks.every((c) => Boolean(c.resolved));
@@ -773,6 +832,25 @@ io.on('connection', (socket) => {
     broadcast(room);
     toast(room, enabled ? '자동 진행 켜짐 — 전원 행동 제출 또는 판정 완료 시 AI GM이 바로 진행합니다.' : '자동 진행 꺼짐 — AI GM 진행 버튼을 직접 눌러 진행합니다.', 'ok');
     if (typeof ack === 'function') ack({ ok: true, autoGm: enabled });
+  });
+
+  socket.on('gm:illustrate', (_payload, ack) => {
+    const ctx = context(socket);
+    if (ctx.error) return typeof ack === 'function' && ack({ ok: false, error: ctx.error });
+    const { room, player } = ctx;
+    if (room.phase === 'lobby') return typeof ack === 'function' && ack({ ok: false, error: '사건을 먼저 시작해 주세요.' });
+    const now = Date.now();
+    const prev = illusLastAt.get(room.code) || 0;
+    if (now - prev < ILLUS_COOLDOWN_MS) {
+      const waitSec = Math.ceil((ILLUS_COOLDOWN_MS - (now - prev)) / 1000);
+      return typeof ack === 'function' && ack({ ok: false, error: `일러스트는 ${waitSec}초 뒤에 다시 그릴 수 있습니다.` });
+    }
+    illusLastAt.set(room.code, now);
+    touchPlayer(player);
+    const lastNar = [...room.log].reverse().find((x) => x && x.type === 'narration');
+    triggerSceneIllustration(room, { forceAi: true, narration: lastNar ? lastNar.text : '' });
+    broadcast(room, { persist: false });
+    if (typeof ack === 'function') ack({ ok: true });
   });
 
   socket.on('gm:start', async (_payload, ack) => {

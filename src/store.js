@@ -54,6 +54,16 @@ function serializeRoom(room) {
           threads: Array.isArray(room.storyMemory.threads) ? [...room.storyMemory.threads] : [],
         }
       : { world: '', summary: '', npcs: [], threads: [] },
+    illustration: room.illustration
+      ? {
+          ...room.illustration,
+          loading: false,
+          dataUrl:
+            typeof room.illustration.dataUrl === 'string' && room.illustration.dataUrl.length <= 450000
+              ? room.illustration.dataUrl
+              : null,
+        }
+      : null,
     ending: room.ending ? { ...room.ending } : null,
     players: Array.isArray(room.players)
       ? room.players.map((p) => ({
@@ -122,6 +132,9 @@ function hydrateRoom(raw, { serverKey = false } = {}) {
           threads: Array.isArray(raw.storyMemory.threads) ? [...raw.storyMemory.threads] : [],
         }
       : { world: '', summary: '', npcs: [], threads: [] },
+    illustration: raw.illustration && typeof raw.illustration === 'object'
+      ? { ...raw.illustration, loading: false }
+      : null,
     ending: raw.ending && typeof raw.ending === 'object' ? { ...raw.ending } : null,
     players: raw.players.map((p) => ({
       id: p.id,

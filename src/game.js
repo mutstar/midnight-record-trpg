@@ -260,6 +260,7 @@ function createRoom({ name, theme, hint }) {
     worldPhase: 'normal', // normal | eerie | otherworld
     mood: 'calm', // calm | mystery | tense | horror | otherworld
     storyMemory: emptyStoryMemory(),
+    illustration: null,
     ending: null,
     players: [],
     log: [],
@@ -370,6 +371,7 @@ function publicRoom(room, opts = {}) {
     worldPhase: room.worldPhase || 'normal',
     mood: room.mood || 'calm',
     storyMemory: room.storyMemory || emptyStoryMemory(),
+    illustration: room.illustration || null,
     ending: room.ending || null,
     hostId: room.hostId,
     players: room.players.map((p) => {
@@ -1141,6 +1143,47 @@ function applyGmResult(room, result) {
   return { lines: systemLines, whispers: result.whispers || [], ending: room.ending };
 }
 
+function detectIllustrationMotif(room) {
+  const hay = [
+    room && room.name,
+    room && room.hint,
+    room && room.scene && room.scene.title,
+    room && room.scene && room.scene.location,
+    room && room.scene && room.scene.summary,
+    room && room.storyMemory && room.storyMemory.world,
+  ].filter(Boolean).join(' ');
+  if (/편의점|카운터|매장|계산대|알바|마트|상가/.test(hay)) return 'convenience';
+  if (/우주|함선|우주선|정거장|행성|궤도|선실|조종실|SF/.test(hay)) return 'space';
+  if (/무인도|섬|해변|바다|표류|등대|항구|배/.test(hay)) return 'island';
+  if (/병원|병실|의원|수술실|진료|약국|요양원/.test(hay)) return 'hospital';
+  if (/지하철|열차|막차|역사|승강장|터널|기차/.test(hay)) return 'subway';
+  if (/성문|성채|예배당|회랑|던전|마법|왕국|묘역|종탑|판타지/.test(hay) || (room && room.theme === 'fantasy')) return 'castle';
+  if (/골목|비|빌라|아파트|주차장|옥상|거리|밤길|도시/.test(hay)) return 'alley';
+  return 'archive';
+}
+
+function buildSceneIllustrationMeta(room, overrides = {}) {
+  const sceneTitle = cleanText((room && room.scene && room.scene.title) || (room && room.name) || '그 때 당시 상황', 34);
+  const location = cleanText((room && room.scene && room.scene.location) || '', 24);
+  const caption = cleanText(
+    (room && room.scene && room.scene.summary) || (room && room.hint) || '이야기가 막 열리기 시작한 순간',
+    96
+  );
+  return {
+    dataUrl: null,
+    motif: detectIllustrationMotif(room),
+    mood: (room && room.mood) || 'calm',
+    sceneTitle,
+    location,
+    caption,
+    source: 'svg',
+    model: null,
+    loading: false,
+    updatedAt: Date.now(),
+    ...overrides,
+  };
+}
+
 /** 재시작 투표 통과 시 세션 초기화 (파티 잡담 room.chat 은 방에 그대로 남긴다) */
 function resetSession(room) {
   room.log = [];
@@ -1148,6 +1191,7 @@ function resetSession(room) {
   room.checks = [];
   room.suggestions = [];
   room.clues = [];
+  room.illustration = null;
   room.doom = 0;
   room.turn = 0;
   room.scene = { title: '', summary: '', location: '' };
@@ -1228,6 +1272,8 @@ module.exports = {
   voteNeeded,
   applyJoinBonus,
   applyGmResult,
+  detectIllustrationMotif,
+  buildSceneIllustrationMeta,
   resetSession,
   ensureZone,
   defaultZones,

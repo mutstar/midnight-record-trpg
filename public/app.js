@@ -345,11 +345,11 @@
       if (!entry || !active()) return;
       if (entry.crit) {
         flash('fx-flash-crit', 700);
-        floatPop('★ CRITICAL!', 'crit');
+        floatPop('★ 대성공!', 'crit');
       } else if (entry.fumble) {
         flash('fx-flash-dmg', 650);
         pulseTarget('.room-center', 'fx-shake-hit', 420);
-        floatPop('✕ FUMBLE', 'dmg');
+        floatPop('✕ 대실패', 'dmg');
       }
     }
 
@@ -1034,6 +1034,7 @@
     renderMemory(room);
     renderVote(room);
     renderMap(room);
+    renderStoryIllustration(room);
     maybeShowEnding(room);
     renderCase(room);
     renderAction(room);
@@ -1091,17 +1092,17 @@
               </div>
             </div>
             <div class="bar-row">
-              <span class="bar-tag">HP</span>
+              <span class="bar-tag">체력</span>
               <span class="bar"><i class="hp-fill ${hpClass}" style="width:${hpPct}%"></i></span>
               <span class="bar-num">${p.hp.cur}/${p.hp.max}</span>
             </div>
             <div class="bar-row">
-              <span class="bar-tag">SAN</span>
+              <span class="bar-tag">이성</span>
               <span class="bar"><i class="san-fill ${sanPct <= 30 ? 'low' : ''}" style="width:${sanPct}%"></i></span>
               <span class="bar-num">${p.san.cur}/${p.san.max}</span>
             </div>
             <div class="pc-stats">
-              ${state.stats.map((s) => `<div class="pc-stat">${s.id}<b>${fmtMod(p.mods[s.id])}</b></div>`).join('')}
+              ${state.stats.map((s) => `<div class="pc-stat" title="${esc(s.ko)} ${p.stats ? p.stats[s.id] : ''}">${esc(s.ko)}<b>${fmtMod(p.mods[s.id])}</b></div>`).join('')}
             </div>
             ${p.status.length ? `<div class="pc-status">${p.status.map((s) => `<span class="st">${esc(s)}</span>`).join('')}</div>` : ''}
             ${tags.length ? `<div class="pc-tags">${tags.join('')}</div>` : ''}
@@ -1140,7 +1141,7 @@
       return;
     }
     list.innerHTML = clues
-      .map((c) => `<div class="clue-item"><b>CLUE ${String(c.id || '').replace('cl', '#')} · ${c.turn != null ? `${c.turn}장면` : ''}</b>${esc(c.text)}</div>`)
+      .map((c) => `<div class="clue-item"><b>단서 ${String(c.id || '').replace('cl', '#')} · ${c.turn != null ? `${c.turn}장면` : ''}</b>${esc(c.text)}</div>`)
       .join('');
   }
 
@@ -1218,8 +1219,8 @@
     const me = room.players.find((p) => p.id === state.me.playerId) || null;
     const autoOn = room.autoGm !== false;
     const guideText = autoOn
-      ? '클릭 시 2d10 판정 후 바로 다음 장면 진행 · 다른 행동을 하려면 아래 입력창에 직접 적으세요'
-      : '클릭 시 2d10 판정 주사위 굴림 · 다른 행동을 하려면 아래 입력창에 직접 적으세요';
+      ? '클릭 시 판정 후 바로 다음 장면 진행 · 다른 행동을 하려면 아래 입력창에 직접 적으세요'
+      : '클릭 시 판정 주사위 굴림 · 다른 행동을 하려면 아래 입력창에 직접 적으세요';
 
     box.hidden = false;
     box.innerHTML =
@@ -1232,7 +1233,7 @@
         .map((c) => {
           const statName = statKo(c.stat);
           const rawLabel = String(c.label || '').trim();
-          const title = rawLabel && rawLabel !== '판정' ? rawLabel : `${statName}(${c.stat}) 판정`;
+          const title = rawLabel && rawLabel !== '판정' ? rawLabel : `${statName} 판정`;
           const target = c.targetPlayerId ? room.players.find((p) => p.id === c.targetPlayerId) : null;
           const isMineTarget = Boolean(target && target.id === state.me.playerId);
           const myMod = me && me.mods && typeof me.mods[c.stat] === 'number' ? me.mods[c.stat] : null;
@@ -1244,10 +1245,10 @@
             <span class="ac-btn-top">
               <span class="ac-title">${UI_ICONS.dice}<span>${esc(title)}</span></span>
               ${target ? `<span class="ac-target${isMineTarget ? ' me' : ''}">${isMineTarget ? '내 차례, ' : '대상: '}${esc(target.name)}</span>` : ''}
-              <span class="ac-cta">2d10 굴리기</span>
+              <span class="ac-cta">주사위 굴리기</span>
             </span>
             <span class="ac-btn-meta">
-              <span class="ac-stat-pill">${esc(statName)}(${esc(c.stat)})${esc(modTxt)} / 목표(DC) ${c.dc} 이상 성공</span>
+              <span class="ac-stat-pill">${esc(statName)}${esc(modTxt)} · 목표 ${c.dc} 이상 성공</span>
               ${showReason ? `<span class="ac-reason">${esc(reason)}</span>` : ''}
             </span>
           </button>`;
@@ -1405,6 +1406,204 @@
     wireMapClicks(grid);
   }
 
+  // ──────────────────── 메인 스토리 대표 일러스트 ────────────────────
+
+  function buildSceneIllustrationSvg(motif, mood) {
+    const palettes = {
+      calm: { sky1: '#152030', sky2: '#233247', accent: '#e07a52', glow: '#5ec2b0', ink: '#0d131d', mid: '#1c2838', hi: '#d6dde8' },
+      mystery: { sky1: '#121a2a', sky2: '#1f2d46', accent: '#6fa8f5', glow: '#5ec2b0', ink: '#0b1019', mid: '#1a2538', hi: '#d7e2f2' },
+      tense: { sky1: '#1e161c', sky2: '#352229', accent: '#deb65c', glow: '#e06444', ink: '#120d11', mid: '#291c22', hi: '#f2e4c8' },
+      horror: { sky1: '#190f13', sky2: '#2f161d', accent: '#d94832', glow: '#a93728', ink: '#0d070a', mid: '#241218', hi: '#ead6d3' },
+      otherworld: { sky1: '#1a1126', sky2: '#321836', accent: '#cf4c2e', glow: '#b98df5', ink: '#0f0917', mid: '#271530', hi: '#ebe0f5' },
+    };
+    const p = palettes[mood] || palettes.calm;
+    let scene = '';
+    if (motif === 'convenience') {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <rect x="30" y="34" width="380" height="128" rx="4" fill="${p.mid}" stroke="${p.glow}" stroke-opacity="0.35"/>
+        <line x1="30" y1="62" x2="410" y2="62" stroke="${p.accent}" stroke-width="4" opacity="0.85"/>
+        <line x1="30" y1="70" x2="410" y2="70" stroke="${p.glow}" stroke-width="2" opacity="0.7"/>
+        <g opacity="0.28" stroke="${p.hi}" stroke-width="1.2">
+          <line x1="125" y1="74" x2="125" y2="160"/><line x1="220" y1="74" x2="220" y2="160"/><line x1="315" y1="74" x2="315" y2="160"/>
+        </g>
+        <rect x="446" y="122" width="320" height="86" rx="3" fill="${p.ink}" stroke="${p.hi}" stroke-opacity="0.18"/>
+        <rect x="470" y="92" width="66" height="32" rx="2" fill="${p.mid}" stroke="${p.glow}" stroke-opacity="0.5"/>
+        <rect x="478" y="98" width="50" height="18" rx="1" fill="${p.glow}" opacity="0.32"/>
+        <rect x="572" y="108" width="54" height="14" rx="1" fill="${p.hi}" opacity="0.75" transform="rotate(-6 599 115)"/>
+        <circle cx="678" cy="78" r="36" fill="${p.accent}" opacity="0.14"/>
+        <rect x="668" y="18" width="22" height="12" rx="2" fill="${p.hi}" opacity="0.65"/>
+        <polygon points="656,30 702,30 742,175 616,175" fill="url(#beam)" opacity="0.45"/>
+        <g stroke="${p.hi}" stroke-opacity="0.18" stroke-width="1">
+          <line x1="90" y1="0" x2="65" y2="160"/><line x1="170" y1="0" x2="145" y2="160"/><line x1="270" y1="0" x2="245" y2="160"/><line x1="360" y1="0" x2="335" y2="160"/>
+        </g>
+        <rect x="0" y="162" width="800" height="78" fill="${p.ink}" opacity="0.62"/>
+        <circle cx="242" cy="116" r="14" fill="${p.ink}" opacity="0.88"/>
+        <path d="M220 162 C222 134 262 134 264 162 Z" fill="${p.ink}" opacity="0.88"/>`;
+    } else if (motif === 'space') {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <g fill="${p.hi}" opacity="0.65">
+          <circle cx="85" cy="42" r="1.4"/><circle cx="172" cy="88" r="1"/><circle cx="248" cy="30" r="1.8"/>
+          <circle cx="420" cy="54" r="1.3"/><circle cx="530" cy="36" r="1.6"/><circle cx="660" cy="72" r="1.2"/>
+          <circle cx="725" cy="44" r="1.8"/><circle cx="330" cy="108" r="1.1"/><circle cx="610" cy="112" r="1"/>
+        </g>
+        <circle cx="545" cy="102" r="64" fill="${p.mid}" stroke="${p.glow}" stroke-opacity="0.45"/>
+        <ellipse cx="545" cy="102" rx="115" ry="20" fill="none" stroke="${p.accent}" stroke-width="2" opacity="0.55" transform="rotate(-14 545 102)"/>
+        <path d="M0 175 L150 132 L650 132 L800 175 L800 240 L0 240 Z" fill="${p.ink}"/>
+        <rect x="190" y="148" width="420" height="54" rx="4" fill="${p.mid}" stroke="${p.glow}" stroke-opacity="0.35"/>
+        <circle cx="250" cy="175" r="9" fill="${p.accent}" opacity="0.85"/>
+        <rect x="280" y="164" width="160" height="8" rx="2" fill="${p.glow}" opacity="0.5"/>
+        <rect x="280" y="178" width="110" height="6" rx="2" fill="${p.hi}" opacity="0.28"/>`;
+    } else if (motif === 'island') {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <circle cx="620" cy="72" r="34" fill="${p.accent}" opacity="0.26"/>
+        <circle cx="620" cy="72" r="20" fill="${p.hi}" opacity="0.55"/>
+        <path d="M0 154 Q180 144 360 156 T800 152 L800 240 L0 240 Z" fill="${p.mid}"/>
+        <path d="M90 158 Q230 74 390 138 Q485 112 565 158 Z" fill="${p.ink}"/>
+        <path d="M350 130 L356 84 L366 84 L372 130 Z" fill="${p.hi}" opacity="0.6"/>
+        <circle cx="361" cy="84" r="24" fill="url(#beam)" opacity="0.55"/>
+        <g stroke="${p.hi}" stroke-opacity="0.22" fill="none" stroke-width="1.5">
+          <path d="M40 182 Q160 176 280 184 T540 182 T760 186"/>
+          <path d="M90 204 Q240 198 390 206 T720 204"/>
+        </g>`;
+    } else if (motif === 'hospital') {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <polygon points="0,0 320,86 320,164 0,240" fill="${p.mid}" opacity="0.85"/>
+        <polygon points="800,0 480,86 480,164 800,240" fill="${p.mid}" opacity="0.85"/>
+        <rect x="320" y="86" width="160" height="78" fill="${p.ink}" stroke="${p.glow}" stroke-opacity="0.35"/>
+        <rect x="366" y="42" width="68" height="10" rx="2" fill="${p.glow}" opacity="0.72"/>
+        <polygon points="360,52 440,52 490,220 310,220" fill="url(#beam)" opacity="0.35"/>
+        <g stroke="${p.accent}" stroke-width="2" opacity="0.65">
+          <line x1="392" y1="112" x2="408" y2="112"/><line x1="400" y1="104" x2="400" y2="120"/>
+        </g>
+        <line x1="320" y1="164" x2="480" y2="164" stroke="${p.hi}" stroke-opacity="0.25"/>`;
+    } else if (motif === 'subway') {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <rect x="44" y="48" width="712" height="128" rx="16" fill="${p.mid}" stroke="${p.hi}" stroke-opacity="0.22"/>
+        <rect x="86" y="72" width="144" height="62" rx="6" fill="${p.ink}" stroke="${p.glow}" stroke-opacity="0.35"/>
+        <rect x="256" y="72" width="144" height="62" rx="6" fill="${p.ink}" stroke="${p.glow}" stroke-opacity="0.35"/>
+        <rect x="426" y="72" width="144" height="62" rx="6" fill="${p.ink}" stroke="${p.glow}" stroke-opacity="0.35"/>
+        <rect x="596" y="72" width="118" height="62" rx="6" fill="${p.ink}" stroke="${p.accent}" stroke-opacity="0.45"/>
+        <line x1="70" y1="58" x2="730" y2="58" stroke="${p.hi}" stroke-width="2" opacity="0.35"/>
+        <rect x="0" y="182" width="800" height="58" fill="${p.ink}"/>
+        <line x1="0" y1="192" x2="800" y2="192" stroke="${p.accent}" stroke-width="3" stroke-dasharray="18 10" opacity="0.7"/>`;
+    } else if (motif === 'castle') {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <circle cx="585" cy="64" r="36" fill="${p.hi}" opacity="0.16"/>
+        <circle cx="585" cy="64" r="22" fill="${p.hi}" opacity="0.58"/>
+        <path d="M0 198 L130 165 L205 165 L205 92 L228 92 L228 110 L255 110 L255 72 L292 42 L328 72 L328 114 L388 114 L388 86 L430 56 L472 86 L472 132 L540 132 L540 166 L800 182 L800 240 L0 240 Z" fill="${p.ink}"/>
+        <rect x="285" y="88" width="14" height="24" rx="7" fill="${p.accent}" opacity="0.8"/>
+        <rect x="423" y="96" width="14" height="24" rx="7" fill="${p.glow}" opacity="0.65"/>`;
+    } else if (motif === 'alley') {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <rect x="0" y="22" width="210" height="218" fill="${p.ink}"/>
+        <rect x="565" y="12" width="235" height="228" fill="${p.ink}"/>
+        <rect x="235" y="56" width="120" height="142" fill="${p.mid}"/>
+        <rect x="440" y="64" width="110" height="134" fill="${p.mid}"/>
+        <circle cx="400" cy="66" r="46" fill="url(#beam)" opacity="0.65"/>
+        <circle cx="400" cy="66" r="6" fill="${p.accent}" opacity="0.95"/>
+        <polygon points="210,240 340,165 460,165 565,240" fill="${p.mid}" opacity="0.72"/>
+        <g stroke="${p.hi}" stroke-opacity="0.22" stroke-width="1">
+          <line x1="280" y1="0" x2="252" y2="210"/><line x1="360" y1="0" x2="332" y2="210"/><line x1="470" y1="0" x2="442" y2="210"/><line x1="530" y1="0" x2="502" y2="210"/>
+        </g>`;
+    } else {
+      scene = `
+        <rect x="0" y="0" width="800" height="240" fill="url(#bg)"/>
+        <rect x="44" y="34" width="240" height="148" rx="4" fill="${p.mid}" stroke="${p.hi}" stroke-opacity="0.16"/>
+        <g stroke="${p.hi}" stroke-opacity="0.18" stroke-width="1.5">
+          <line x1="68" y1="74" x2="260" y2="74"/><line x1="68" y1="108" x2="260" y2="108"/><line x1="68" y1="142" x2="260" y2="142"/>
+        </g>
+        <circle cx="560" cy="96" r="66" fill="url(#beam)" opacity="0.58"/>
+        <path d="M510 56 L610 56 L582 86 L538 86 Z" fill="${p.accent}" opacity="0.82"/>
+        <rect x="0" y="176" width="800" height="64" fill="${p.ink}"/>
+        <rect x="470" y="156" width="166" height="24" rx="2" fill="${p.hi}" opacity="0.72" transform="rotate(-2 553 168)"/>
+        <circle cx="668" cy="158" r="14" fill="none" stroke="${p.accent}" stroke-width="2.5" opacity="0.8"/>`;
+    }
+    return `<svg viewBox="0 0 800 240" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="메인 스토리 대표 상황 일러스트">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${p.sky1}"/><stop offset="100%" stop-color="${p.sky2}"/>
+        </linearGradient>
+        <radialGradient id="beam" cx="50%" cy="35%" r="60%">
+          <stop offset="0%" stop-color="${p.accent}" stop-opacity="0.72"/>
+          <stop offset="100%" stop-color="${p.accent}" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      ${scene}
+    </svg>`;
+  }
+
+  let illusCollapsed = false;
+  try {
+    illusCollapsed = localStorage.getItem('midnight.illusCollapsed') === '1';
+  } catch { /* ignore */ }
+
+  function renderStoryIllustration(room) {
+    const box = $('#story-illus');
+    const stage = $('#illus-stage');
+    const cap = $('#illus-cap');
+    const kicker = $('#illus-kicker');
+    const toggleBtn = $('#btn-illus-toggle');
+    const refreshBtn = $('#btn-illus-refresh');
+    if (!box || !stage) return;
+
+    const il = room && room.illustration;
+    if (!il || room.phase === 'lobby') {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    box.classList.toggle('is-collapsed', illusCollapsed);
+    if (toggleBtn) {
+      toggleBtn.textContent = illusCollapsed ? '펼치기' : '접기';
+      toggleBtn.setAttribute('aria-expanded', String(!illusCollapsed));
+    }
+    if (refreshBtn) {
+      refreshBtn.disabled = Boolean(il.loading);
+      refreshBtn.textContent = il.loading ? '그리는 중…' : '다시 그리기';
+    }
+    if (kicker) {
+      kicker.textContent = il.location ? `당시 상황 · ${il.location}` : '그 때 당시 상황';
+    }
+    if (cap) {
+      cap.textContent = il.caption || il.sceneTitle || '';
+    }
+
+    const renderKey = `${il.source}|${il.motif}|${il.mood}|${il.loading ? 1 : 0}|${il.dataUrl ? il.dataUrl.length : 0}`;
+    if (stage.dataset.renderKey !== renderKey) {
+      stage.dataset.renderKey = renderKey;
+      const mediaHtml = il.dataUrl
+        ? `<img src="${il.dataUrl}" alt="${esc(il.sceneTitle || '대표 상황 일러스트')}" />`
+        : buildSceneIllustrationSvg(il.motif || 'archive', il.mood || room.mood || 'calm');
+      const badgeText = il.loading
+        ? 'AI 일러스트 생성 중…'
+        : il.source === 'ai'
+          ? 'AI 대표 삽화'
+          : '상황 대표 삽화';
+      stage.innerHTML = `${mediaHtml}<span class="illus-badge${il.loading ? ' is-loading' : ''}">${badgeText}</span>`;
+    }
+  }
+
+  function openIllustrationModal() {
+    const room = state.room;
+    const il = room && room.illustration;
+    if (!il) return;
+    const mediaHtml = il.dataUrl
+      ? `<img src="${il.dataUrl}" alt="${esc(il.sceneTitle || '대표 상황 일러스트')}" />`
+      : buildSceneIllustrationSvg(il.motif || 'archive', il.mood || room.mood || 'calm');
+    openModal(
+      il.sceneTitle ? `그 때 당시 상황 — ${il.sceneTitle}` : '그 때 당시 상황',
+      `<div class="illus-modal-img">${mediaHtml}</div>
+       <p class="illus-modal-cap">${esc(il.caption || '')}</p>`
+    );
+  }
+
   function openMapModal() {
     const room = state.room;
     if (!room) return;
@@ -1463,25 +1662,35 @@
     }
     if (e.type === 'dice') {
       const cls = e.crit ? 'crit' : e.fumble ? 'fumble' : '';
-      const verdict = e.dc != null
-        ? `<span class="verdict ${e.success ? 'win' : 'lose'}">${e.crit ? 'CRITICAL' : e.fumble ? 'FUMBLE' : e.success ? '성공' : '실패'}</span>`
-        : e.crit
-          ? '<span class="verdict win">CRITICAL</span>'
-          : e.fumble
-            ? '<span class="verdict lose">FUMBLE</span>'
+      const verdictText = e.crit
+        ? '대성공'
+        : e.fumble
+          ? '대실패'
+          : e.dc != null
+            ? (e.success ? '성공' : '실패')
             : '';
+      const verdict = verdictText
+        ? `<span class="eq">=</span><span class="verdict ${e.crit || e.success ? 'win' : 'lose'}">${verdictText}</span>`
+        : '';
       const is2d10 = Array.isArray(e.rolls) && e.rolls.length === 2;
-      const tagLabel = is2d10 ? '2d10' : `d${e.sides}`;
-      const pairTxt = is2d10 ? `<span class="mod">(${e.rolls[0]}+${e.rolls[1]})</span> ` : '';
-      const mod = e.mod ? `<span class="mod"> ${fmtMod(e.mod)}</span>` : '';
-      const total = e.mod ? ` = ${e.total}` : '';
+      const statLabel = e.statKo || (e.stat ? statKo(e.stat) : '주사위');
+      const totalVal = e.total != null ? e.total : e.value;
+      const detailBits = [];
+      if (is2d10) detailBits.push(`주사위 ${e.rolls[0]}+${e.rolls[1]}`);
+      if (e.mod) detailBits.push(`보정 ${fmtMod(e.mod)}`);
+      if (e.dc != null) detailBits.push(`목표 ${e.dc}`);
+      const detailTip = detailBits.join(' · ');
+      const metaBits = [];
+      if (e.dc != null) metaBits.push(`목표 ${e.dc}`);
+      if (e.label) metaBits.push(e.label);
+      const metaHtml = metaBits.length ? `<span class="lbl">${esc(metaBits.join(' · '))}</span>` : '';
       return `<div class="entry dice${isFresh ? ' fx-enter' : ''}">
-        <div class="dice-line ${cls}">
+        <div class="dice-line ${cls}"${detailTip ? ` title="${esc(detailTip)}"` : ''}>
           <span class="who">${esc(e.playerName)}</span>
-          <span class="die-tag">${tagLabel}</span>
-          <span class="roll">${pairTxt}${e.value}${mod}${total}</span>
+          <span class="die-tag">${esc(statLabel)}</span>
+          <span class="roll">${totalVal}</span>
           ${verdict}
-          ${e.dc != null ? `<span class="lbl">DC ${e.dc}${e.label ? ` · ${esc(e.label)}` : ''}</span>` : e.label ? `<span class="lbl">${esc(e.label)}</span>` : ''}
+          ${metaHtml}
         </div>
       </div>`;
     }
@@ -1507,7 +1716,11 @@
     if (!e) return false;
     if (e.type === 'dice') return true;
     if (e.type === 'action') return e.kind !== 'say';
-    if (e.type === 'system') return e.kind === 'success' || e.kind === 'fail';
+    if (e.type === 'system') {
+      // 판정 결과는 dice 엔트리로 이미 한 줄 표시하므로 중복 시스템 줄은 행동창에서 제외한다.
+      if (e.checkId || String(e.text || '').startsWith('판정 —')) return false;
+      return e.kind === 'success' || e.kind === 'fail';
+    }
     return false;
   }
 
@@ -1695,25 +1908,25 @@
         const modTxt = myMod != null ? ` (${fmtMod(myMod)})` : '';
         const verdictTxt = done
           ? done.crit
-            ? '· CRITICAL 성공'
+            ? '= 대성공'
             : done.fumble
-              ? '· FUMBLE 실패'
+              ? '= 대실패'
               : done.success
-                ? '· 성공'
-                : '· 실패'
+                ? '= 성공'
+                : '= 실패'
           : '';
         return `<div class="check-card${done ? ' done' : ''}">
           <div class="check-top">
-            <span class="check-stat">${esc(statName)} · ${c.stat}</span>
-            <span class="check-dc">목표 DC ${c.dc}</span>
+            <span class="check-stat">${esc(statName)}</span>
+            <span class="check-dc">목표 ${c.dc}</span>
             ${target ? `<span class="check-target">대상: ${esc(target.name)}</span>` : ''}
           </div>
           <div class="check-label">${esc(c.label)}</div>
           ${c.reason && c.reason !== c.label ? `<div class="check-reason">${esc(c.reason)}</div>` : ''}
           ${
             done
-              ? `<div class="check-result ${done.success ? 'win' : 'lose'}">${esc(done.playerName)} · ${Array.isArray(done.rolls) && done.rolls.length === 2 ? `(${done.rolls[0]}+${done.rolls[1]}) ` : ''}${done.value}${done.mod ? fmtMod(done.mod) : ''} = ${done.total} ${verdictTxt}</div>`
-              : `<button class="btn btn-ghost btn-sm check-btn" data-check="${c.id}">🎲 2d10 + ${esc(statName)}${esc(modTxt)} 굴리기</button>`
+              ? `<div class="check-result ${done.success ? 'win' : 'lose'}">${esc(done.playerName)} · ${esc(statName)} ${done.total} ${verdictTxt}</div>`
+              : `<button class="btn btn-ghost btn-sm check-btn" data-check="${c.id}">🎲 ${esc(statName)} 판정 굴리기${esc(modTxt)}</button>`
           }
         </div>`;
       })
@@ -1873,6 +2086,40 @@
     $('#btn-edit-char').addEventListener('click', openCharEditor);
     const mapExpBtn = $('#btn-map-expand');
     if (mapExpBtn) mapExpBtn.addEventListener('click', openMapModal);
+
+    const illusStage = $('#illus-stage');
+    if (illusStage) {
+      illusStage.addEventListener('click', openIllustrationModal);
+      illusStage.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openIllustrationModal();
+        }
+      });
+    }
+    const illusToggle = $('#btn-illus-toggle');
+    if (illusToggle) {
+      illusToggle.addEventListener('click', () => {
+        illusCollapsed = !illusCollapsed;
+        try {
+          localStorage.setItem('midnight.illusCollapsed', illusCollapsed ? '1' : '0');
+        } catch { /* ignore */ }
+        if (state.room) renderStoryIllustration(state.room);
+      });
+    }
+    const illusRefresh = $('#btn-illus-refresh');
+    if (illusRefresh) {
+      illusRefresh.addEventListener('click', async () => {
+        illusRefresh.disabled = true;
+        const res = await emitAck('gm:illustrate', {});
+        if (!res || !res.ok) {
+          illusRefresh.disabled = false;
+          toast((res && res.error) || '일러스트를 다시 그리지 못했습니다.', 'error');
+        } else {
+          toast('현재 상황 기준으로 대표 일러스트를 갱신합니다.', 'ok');
+        }
+      });
+    }
     $('#btn-start').addEventListener('click', async () => {
       const res = await emitAck('gm:start', {});
       if (!res || !res.ok) toast((res && res.error) || '시작하지 못했습니다.', 'error');
@@ -2097,8 +2344,9 @@
       if (e.type === 'narration') lines.push(`\n**[${time}] GM** — ${e.sceneTitle || ''}\n\n${e.text}\n`);
       else if (e.type === 'action') lines.push(`- [${time}] **${e.playerName}**: ${e.kind === 'say' ? `"${e.text}"` : e.text}`);
       else if (e.type === 'dice') {
-        const mod = e.mod ? `${fmtMod(e.mod)}` : '';
-        lines.push(`- [${time}] 🎲 ${e.playerName} d${e.sides} ${e.value}${mod}${e.mod ? ` = ${e.total}` : ''}${e.dc != null ? ` vs DC ${e.dc} ${e.success ? '성공' : '실패'}` : ''}${e.crit ? ' (크리티컬)' : e.fumble ? ' (대실패)' : ''}`);
+        const sName = e.statKo || (e.stat ? statKo(e.stat) : '주사위');
+        const vTxt = e.crit ? ' = 대성공' : e.fumble ? ' = 대실패' : e.dc != null ? ` = ${e.success ? '성공' : '실패'}` : '';
+        lines.push(`- [${time}] 🎲 ${e.playerName} ${sName} ${e.total != null ? e.total : e.value}${vTxt}${e.dc != null ? ` (목표 ${e.dc})` : ''}`);
       } else if (e.type === 'system') lines.push(`  - _${e.text}_`);
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
@@ -2542,12 +2790,12 @@
       const is2d10 = Array.isArray(e.rolls) && e.rolls.length === 2;
       const rolls = is2d10 ? e.rolls : [Number(e.value) || 1];
       const maxNum = is2d10 ? 10 : Number(e.sides) || 20;
-      const statLabel = e.stat ? ` · ${esc(e.stat)}${e.statKo ? ` ${esc(e.statKo)}` : ''}` : '';
-      const rollTitle = is2d10 ? '2d10 (20면체 × 2)' : `d${maxNum}`;
+      const statOnlyKo = e.statKo || (e.stat ? statKo(e.stat) : '');
+      const rollTitle = statOnlyKo ? `${esc(statOnlyKo)} 판정` : '주사위 굴림';
 
       pop.innerHTML = `
         <div class="dp-rays"></div>
-        <div class="dp-who"><b>${esc(e.playerName)}</b> · ${rollTitle}${statLabel}</div>
+        <div class="dp-who"><b>${esc(e.playerName)}</b> · ${rollTitle}</div>
         <div class="dp-stage-wrap">
           <canvas class="dp-canvas" aria-hidden="true"></canvas>
           <span class="dp-stage-plus" aria-hidden="true">${is2d10 ? '+' : ''}</span>
@@ -2629,31 +2877,27 @@
         settled = true;
         if (plusEl && is2d10) plusEl.classList.add('shown');
 
-        if (is2d10) {
-          if (e.mod) {
-            totalEl.innerHTML = `(${rolls[0]} + ${rolls[1]}) ${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
-          } else {
-            totalEl.innerHTML = `${rolls[0]} + ${rolls[1]} = <b>${e.total}</b>`;
-          }
-        } else if (e.mod) {
-          totalEl.innerHTML = `${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
-        } else {
-          totalEl.innerHTML = `d${maxNum} · <b>${e.total}</b>`;
-        }
+        const statPrefix = statOnlyKo ? `${esc(statOnlyKo)} ` : '';
+        const detailSub = is2d10
+          ? `<span class="mod"> (${rolls[0]}+${rolls[1]}${e.mod ? ` ${fmtMod(e.mod)}` : ''})</span>`
+          : e.mod
+            ? `<span class="mod"> (${e.value} ${fmtMod(e.mod)})</span>`
+            : '';
+        totalEl.innerHTML = `${statPrefix}<b>${e.total}</b>${detailSub}`;
 
         let stamp = '';
         if (e.crit) {
-          verdictEl.textContent = 'CRITICAL';
+          verdictEl.textContent = '대성공';
           verdictEl.className = 'dp-verdict win';
-          stamp = 'CRITICAL';
+          stamp = '대성공';
         } else if (e.fumble) {
-          verdictEl.textContent = 'FUMBLE';
+          verdictEl.textContent = '대실패';
           verdictEl.className = 'dp-verdict lose';
-          stamp = 'FUMBLE';
+          stamp = '대실패';
         } else if (e.dc != null) {
-          verdictEl.textContent = e.success ? 'SUCCESS' : 'FAIL';
+          verdictEl.textContent = e.success ? '성공' : '실패';
           verdictEl.className = `dp-verdict ${e.success ? 'win' : 'lose'}`;
-          stamp = e.success ? 'SUCCESS' : 'FAIL';
+          stamp = e.success ? '성공' : '실패';
         } else {
           verdictEl.textContent = '';
           verdictEl.className = 'dp-verdict';

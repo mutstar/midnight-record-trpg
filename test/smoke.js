@@ -1041,6 +1041,38 @@ async function main() {
       await stopChild(autoChild);
     }
 
+    console.log('\n[14c] UX 개선 (패널 간격 · 한글 심플 판정 · 메인 스토리 대표 일러스트)');
+    {
+      const css2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
+      const app2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+      const html2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      check('좌·중·우 패널 간격 확대(column-gap: 22px)', css2.includes('column-gap: 22px'));
+      check('사건 기록 대표 일러스트 마크업 포함', html2.includes('id="story-illus"') && html2.includes('id="btn-illus-refresh"'));
+      check('행동창 중복 판정 시스템 줄 제거 로직 포함', app2.includes("startsWith('판정 —')"));
+      check('주사위 팝업 한글 판정(대성공/대실패) 적용', app2.includes("stamp = '대성공'") && app2.includes("stamp = '대실패'"));
+      check('모티프 감지(편의점·우주선·무인도)',
+        G.detectIllustrationMotif({ name: '새벽 3시 편의점과 100만 원짜리 수표' }) === 'convenience' &&
+        G.detectIllustrationMotif({ hint: '고장 난 화물 우주선에서 구조 신호' }) === 'space' &&
+        G.detectIllustrationMotif({ hint: '무인도에 표류했다' }) === 'island');
+      const ilRoom = G.createRoom({ name: '새벽 3시 편의점', theme: 'sandbox', hint: '수상한 손님' });
+      ilRoom.code = '123456';
+      ilRoom.scene.title = '울리는 두 개의 진동';
+      ilRoom.scene.location = '편의점 카운터';
+      ilRoom.illustration = G.buildSceneIllustrationMeta(ilRoom);
+      check('대표 일러스트 메타 생성(편의점 모티프)',
+        ilRoom.illustration.motif === 'convenience' && ilRoom.illustration.location === '편의점 카운터');
+      const ilSer = serializeRoom(ilRoom);
+      const ilHyd = hydrateRoom(ilSer);
+      check('영속화 직렬화·복원 시 illustration 보존',
+        ilHyd && ilHyd.illustration && ilHyd.illustration.motif === 'convenience' && ilHyd.illustration.loading === false);
+      const ilSock = await connect();
+      sockets.push(ilSock);
+      const ilCr = await ack(ilSock, 'lobby:create', { roomName: '새벽 3시 편의점', theme: 'sandbox', playerName: '동인', customClass: '편의점 점장' });
+      const ilStart = await ack(ilSock, 'gm:start', {});
+      const ilRes = await ack(ilSock, 'gm:illustrate', {});
+      check('gm:illustrate 소켓 이벤트 정상 처리', ilCr.ok && ilStart && ilStart.ok && ilRes && ilRes.ok === true, JSON.stringify({ ilStart, ilRes }));
+    }
+
     console.log('\n[15] 정리');
     const left = await ack(b, 'room:leave', {});
     check('나가기 ack', left.ok === true);
