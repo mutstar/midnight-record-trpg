@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-09-12" />
+<link rel="stylesheet" href="/style.css?v=2026-12-09-13" />
 </head>
 <body data-view="home">
 
@@ -316,45 +316,6 @@
     </div>
 
     <div class="room-side">
-      <!-- 주사위 -->
-      <section class="panel panel-dice" data-panel="dice" aria-label="주사위">
-        <div class="panel-head">
-          <h3>DICE · 판정</h3>
-          <span class="count">2d10</span>
-        </div>
-        <div class="dice-tray is-2d10" id="dice-tray">
-          <button class="die-btn die-2d10" id="btn-roll-2d10" type="button">
-            <span class="die-pair"><span class="die-shape d10">d10</span><span class="die-plus">+</span><span class="die-shape d10">d10</span></span>
-            <span class="die-2d10-copy"><strong>2d10 자유 굴리기</strong><em>10면체 × 2 · 합 2~20 (10+10 대성공)</em></span>
-          </button>
-        </div>
-
-        <div class="dice-mod">
-          <label class="field">
-            <span class="field-label">능력치 보정</span>
-            <select id="dice-stat" class="select">
-              <option value="">보정 없음</option>
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label">DC <em>(선택)</em></span>
-            <input id="dice-dc" type="number" min="2" max="30" placeholder="13" inputmode="numeric" />
-          </label>
-        </div>
-        <button class="btn btn-ghost btn-block" id="btn-stat-roll">능력치 보정 2d10 굴리기</button>
-
-        <div class="panel-sub">
-          <h4>GM 판정 요구</h4>
-          <div class="check-list" id="check-list"></div>
-        </div>
-
-        <div class="panel-sub key-sub">
-          <h4>AI GM 열쇠</h4>
-          <div class="key-line" id="key-line">확인 중…</div>
-          <a class="mini-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">무료 Gemini 키 발급 →</a>
-        </div>
-      </section>
-
       <!-- ④ 채팅창: 파티 잡담 / OOC -->
       <section class="panel panel-chat" data-panel="chat" aria-label="채팅창">
         <div class="panel-head">
@@ -375,7 +336,6 @@
       <button class="tab-btn" data-tab="chat" aria-selected="false">채팅<span class="tab-badge" id="tab-chat-badge" hidden></span></button>
       <button class="tab-btn" data-tab="party" aria-selected="false">파티</button>
       <button class="tab-btn" data-tab="map" aria-selected="false">지도</button>
-      <button class="tab-btn" data-tab="dice" aria-selected="false">주사위</button>
     </nav>
   </div>
 </main>
@@ -397,6 +357,6 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=2026-12-09-12"></script>
+<script src="/app.js?v=2026-12-09-13"></script>
 </body>
 </html>

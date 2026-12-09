@@ -1660,6 +1660,7 @@
 
   function renderChecks(room) {
     const box = $('#check-list');
+    if (!box) return;
     if (!room.checks || !room.checks.length) {
       box.innerHTML = '<p class="check-empty">GM이 주사위 판정을 요구하면 여기에 표시됩니다. (행동창 위쪽 판정 버튼과 동일)</p>';
       return;
@@ -1734,6 +1735,7 @@
 
   function renderKeyLine(room) {
     const el = $('#key-line');
+    if (!el) return;
     const link = $('.key-sub .mini-link');
     if (link) link.hidden = Boolean(room.key.server);
     if (room.key.server) {
@@ -1786,7 +1788,7 @@
     } else {
       gm.className = 'gm-status';
       if (!room.key.available) {
-        gm.textContent = 'AI GM 열쇠 없음 · 주사위와 기록은 그대로 쓸 수 있다';
+        gm.textContent = 'AI GM 열쇠 없음 · 상단 「설정」에서 Gemini API 키를 입력해 주세요';
       } else if (room.phase === 'lobby') {
         gm.textContent = '로비 대기 중 · 인원이 모이면 상단 「사건 시작」을 눌러 주세요';
       } else if (openChecks.length > 0) {
@@ -1840,23 +1842,30 @@
     const roll2d10Btn = $('#btn-roll-2d10');
     if (roll2d10Btn) {
       roll2d10Btn.addEventListener('click', () => {
-        const stat = $('#dice-stat').value || null;
+        const statEl = $('#dice-stat');
+        rollDice(statEl ? statEl.value || null : null);
+      });
+    }
+
+    const statRollBtn = $('#btn-stat-roll');
+    if (statRollBtn) {
+      statRollBtn.addEventListener('click', () => {
+        const statEl = $('#dice-stat');
+        const stat = statEl ? statEl.value || null : null;
+        if (!stat) {
+          toast('능력치를 먼저 고르면 보정이 붙습니다.', 'error');
+          return;
+        }
         rollDice(stat);
       });
     }
 
-    $('#btn-stat-roll').addEventListener('click', () => {
-      const stat = $('#dice-stat').value || null;
-      if (!stat) {
-        toast('능력치를 먼저 고르면 보정이 붙습니다.', 'error');
-        return;
-      }
-      rollDice(stat);
-    });
-
-    $('#dice-dc').addEventListener('input', (e) => {
-      e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
-    });
+    const dcInput = $('#dice-dc');
+    if (dcInput) {
+      dcInput.addEventListener('input', (e) => {
+        e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 2);
+      });
+    }
 
     $('#btn-act').addEventListener('click', () => sendAction('action'));
     $('#btn-chat-say').addEventListener('click', sendChat);
@@ -1960,7 +1969,8 @@
 
   async function rollDice(stat) {
     if (!state.room) return;
-    const dcRaw = $('#dice-dc').value;
+    const dcEl = $('#dice-dc');
+    const dcRaw = dcEl ? dcEl.value : '';
     const dc = dcRaw ? Number(dcRaw) : null;
     const res = await emitAck('dice:roll', { stat: stat || null, dc });
     if (!res || !res.ok) toast((res && res.error) || '주사위를 굴리지 못했습니다.', 'error');

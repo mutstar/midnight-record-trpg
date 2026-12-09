@@ -546,13 +546,14 @@ async function main() {
     check('app.js 서빙', appJs.status === 200 && appJsText.includes('dice:event'));
     check('테마 전환 버튼 마크업 · 저장 로직 포함',
       homeHtml.includes('id="btn-theme-home"') && homeHtml.includes('id="btn-theme-room"') && appJsText.includes('midnight.theme'));
-    check('AI 전권 위임 · 자유 직업 · 스토리 노트 · 2d10 마크업 포함',
+    check('AI 전권 위임 · 자유 직업 · 스토리 노트 마크업 포함',
       homeHtml.includes('data-theme="sandbox"') &&
       homeHtml.includes('id="create-custom-class"') &&
       homeHtml.includes('id="join-custom-class"') &&
       homeHtml.includes('id="memory-box"') &&
-      homeHtml.includes('id="btn-auto-gm"') &&
-      homeHtml.includes('id="btn-roll-2d10"'));
+      homeHtml.includes('id="btn-auto-gm"'));
+    check('우측 수동 자유 굴리기 패널 제거(채팅창 전용화)',
+      !homeHtml.includes('id="btn-roll-2d10"') && !homeHtml.includes('id="dice-tray"'));
     check('로비 고정 직업 프리셋 UI 제거(자유 입력 전용)',
       !homeHtml.includes('id="class-grid"') && !homeHtml.includes('id="join-class"'));
     check('판정 안내·추천 행동·OOC 잡담 안내 문구 포함',
