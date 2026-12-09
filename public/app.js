@@ -120,8 +120,249 @@
         noise({ dur: 0.9, vol: 0.032, filter: 2400 });
         tone({ freq: 1250, to: 280, dur: 0.7, type: 'sine', vol: 0.018 });
       },
+      slash() {
+        noise({ dur: 0.16, vol: 0.045, filter: 3200 });
+        tone({ freq: 520, to: 110, dur: 0.14, type: 'sawtooth', vol: 0.038 });
+      },
+      scan() {
+        tone({ freq: 620, dur: 0.07, type: 'sine', vol: 0.028 });
+        tone({ freq: 930, dur: 0.11, type: 'sine', vol: 0.025, delay: 0.065 });
+      },
+      dash() {
+        noise({ dur: 0.22, vol: 0.032, filter: 1600 });
+        tone({ freq: 240, to: 680, dur: 0.15, type: 'triangle', vol: 0.024 });
+      },
+      arcane() {
+        [587, 740, 1108].forEach((f, i) => tone({ freq: f, dur: 0.22, type: 'sine', vol: 0.026, delay: i * 0.055 }));
+      },
+      damage() {
+        tone({ freq: 150, to: 52, dur: 0.28, type: 'sawtooth', vol: 0.05 });
+        noise({ dur: 0.18, vol: 0.04, filter: 600 });
+      },
+      heal() {
+        [523, 659, 784].forEach((f, i) => tone({ freq: f, dur: 0.16, type: 'triangle', vol: 0.028, delay: i * 0.06 }));
+      },
+      step() {
+        tone({ freq: 260, to: 180, dur: 0.05, type: 'triangle', vol: 0.025 });
+      },
     };
   })();
+
+  // ───────────────────────── 화면 · 텍스트 RPG 이펙트 엔진 ─────────────────────────
+
+  const FX_KEY = 'midnight.fx';
+  const FX = (() => {
+    let enabled = true;
+    try {
+      const saved = localStorage.getItem(FX_KEY);
+      if (saved === '0') enabled = false;
+    } catch {
+      /* ignore */
+    }
+
+    const reducedMotion = () =>
+      typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const active = () => enabled && !reducedMotion();
+
+    const ACTION_RULES = [
+      {
+        type: 'combat',
+        badge: '⚔️ 공격',
+        icon: '⚔️',
+        re: /(공격|베어|벤다|찌르|찔러|때리|때려|내려치|내려쳐|후려|쏘아|쏜다|사격|발사|던지|던져|부수|부순|박살|짓눌|타격|강타|칼|검|도끼|총|주먹|펀치|발차기|싸우|싸운|막아|방어|반격|처치|베기|격투|때린)/,
+      },
+      {
+        type: 'arcane',
+        badge: '✦ 스킬',
+        icon: '✦',
+        re: /(마법|주문|영창|시전|부적|퇴마|기도|치유|회복|치료|응급|화염|불꽃|번개|얼음|차원|소환|봉인|각성|스킬|결계|에너지|주술|정화|빛을|폭발)/,
+      },
+      {
+        type: 'dash',
+        badge: '💨 기동',
+        icon: '💨',
+        re: /(피하|피해|회피|뛰어|뛴다|달려|달린|도망|도주|구르|굴러|점프|숨어|숨는|은신|빠져나|탈출|돌진|이동|다가가|물러나|물러서|기어|올라가|내려가)/,
+      },
+      {
+        type: 'investigate',
+        badge: '🔍 조사',
+        icon: '🔍',
+        re: /(조사|살피|살펴|관찰|확인|찾아|찾는|뒤지|뒤져|분석|추리|단서|열어|비추|비춰|손전등|카메라|촬영|사진|읽어|읽는|들어|엿듣|스캔|해킹|수색|검사|만져|살핀)/,
+      },
+      {
+        type: 'social',
+        badge: '💬 대사',
+        icon: '💬',
+        re: /(말하|말해|외치|외쳐|소리치|소리쳐|설득|협박|질문|물어|전화|스피커폰|부르|불러|속삭|농담|부탁|협상|거래|대화|인사|달래|경고|외친)/,
+      },
+    ];
+
+    function classifyAction(text) {
+      const s = String(text || '');
+      for (const r of ACTION_RULES) {
+        if (r.re.test(s)) return { type: r.type, badge: r.badge, icon: r.icon };
+      }
+      return { type: 'default', badge: '▶ 행동', icon: '▶' };
+    }
+
+    function spawn(el, ttl) {
+      const layer = $('#fx-layer');
+      if (!layer) return;
+      while (layer.children.length > 10) layer.firstElementChild.remove();
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), ttl);
+    }
+
+    function flash(cls, ttl = 520) {
+      if (!active()) return;
+      const el = document.createElement('div');
+      el.className = `fx-screen-flash ${cls}`;
+      spawn(el, ttl);
+    }
+
+    function pulseTarget(sel, cls, ttl = 420) {
+      if (!active()) return;
+      const el = $(sel);
+      if (!el) return;
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+      setTimeout(() => el.classList.remove(cls), ttl);
+    }
+
+    function floatPop(text, cls = '', offsetY = 0) {
+      if (!active() || !text) return;
+      const el = document.createElement('div');
+      el.className = `fx-float ${cls}`;
+      el.textContent = text;
+      if (offsetY) el.style.setProperty('--fx-dy', `${offsetY}px`);
+      spawn(el, 1250);
+    }
+
+    function playAction(entry) {
+      if (!entry) return;
+      const kind = classifyAction(entry.text);
+      if (!active()) return;
+      if (kind.type === 'combat') {
+        Sound.slash();
+        const slash = document.createElement('div');
+        slash.className = 'fx-slash';
+        spawn(slash, 460);
+        pulseTarget('.panel-action', 'fx-shake-soft', 340);
+        floatPop(`⚔️ ${entry.playerName} · 공격`, 'combat');
+      } else if (kind.type === 'investigate') {
+        Sound.scan();
+        const beam = document.createElement('div');
+        beam.className = 'fx-scan-beam';
+        spawn(beam, 620);
+        floatPop(`🔍 ${entry.playerName} · 조사`, 'investigate');
+      } else if (kind.type === 'dash') {
+        Sound.dash();
+        const lines = document.createElement('div');
+        lines.className = 'fx-speed-lines';
+        spawn(lines, 440);
+        floatPop(`💨 ${entry.playerName} · 기동`, 'dash');
+      } else if (kind.type === 'arcane') {
+        Sound.arcane();
+        const ring = document.createElement('div');
+        ring.className = 'fx-arcane-ring';
+        spawn(ring, 700);
+        floatPop(`✦ ${entry.playerName} · 스킬`, 'arcane');
+      } else if (kind.type === 'social') {
+        const wave = document.createElement('div');
+        wave.className = 'fx-social-wave';
+        spawn(wave, 520);
+      } else {
+        pulseTarget('.panel-action', 'fx-pulse-border', 380);
+      }
+    }
+
+    function playSystem(entry) {
+      if (!entry || !active()) return;
+      const k = entry.kind || '';
+      const txt = String(entry.text || '');
+      if (k === 'damage' || k === 'down') {
+        Sound.damage();
+        flash('fx-flash-dmg', 560);
+        pulseTarget('.room-center', 'fx-shake-hit', 420);
+        let dy = 0;
+        const hpM = txt.match(/HP\s*(\d+)\s*→\s*(\d+)/);
+        if (hpM) {
+          const diff = Number(hpM[2]) - Number(hpM[1]);
+          if (diff < 0) {
+            floatPop(`${diff} HP`, 'dmg', dy);
+            dy += 34;
+          }
+        }
+        const sanM = txt.match(/SAN\s*(\d+)\s*→\s*(\d+)/);
+        if (sanM) {
+          const diff = Number(sanM[2]) - Number(sanM[1]);
+          if (diff < 0) {
+            floatPop(`${diff} SAN`, 'san', dy);
+            dy += 34;
+          }
+        }
+        if (k === 'down' && dy === 0) floatPop('⚠ 위기 상태!', 'dmg');
+      } else if (k === 'heal' || k === 'boon') {
+        Sound.heal();
+        flash('fx-flash-heal', 540);
+        const hpM = txt.match(/HP\s*(\d+)\s*→\s*(\d+)/);
+        const sanM = txt.match(/SAN\s*(\d+)\s*→\s*(\d+)/);
+        if (hpM && Number(hpM[2]) > Number(hpM[1])) floatPop(`+${Number(hpM[2]) - Number(hpM[1])} HP`, 'heal');
+        else if (sanM && Number(sanM[2]) > Number(sanM[1])) floatPop(`+${Number(sanM[2]) - Number(sanM[1])} SAN`, 'heal');
+        else if (k === 'boon') floatPop('✦ 합류 보정 +2', 'heal');
+      } else if (k === 'clue') {
+        Sound.scan();
+        flash('fx-flash-clue', 580);
+        floatPop('◆ 단서 확보', 'clue');
+      } else if (k === 'doom') {
+        flash('fx-flash-doom', 640);
+        pulseTarget('.doom-box', 'fx-shake-soft', 380);
+        const dm = txt.match(/파멸도\s*(\d+)%\s*→\s*(\d+)%/);
+        if (dm && Number(dm[2]) > Number(dm[1])) floatPop(`▲ DOOM +${Number(dm[2]) - Number(dm[1])}%`, 'doom');
+      } else if (k === 'move') {
+        Sound.step();
+      }
+    }
+
+    function playDice(entry) {
+      if (!entry || !active()) return;
+      if (entry.crit) {
+        flash('fx-flash-crit', 700);
+        floatPop('★ CRITICAL!', 'crit');
+      } else if (entry.fumble) {
+        flash('fx-flash-dmg', 650);
+        pulseTarget('.room-center', 'fx-shake-hit', 420);
+        floatPop('✕ FUMBLE', 'dmg');
+      }
+    }
+
+    return {
+      get enabled() {
+        return enabled;
+      },
+      toggle() {
+        enabled = !enabled;
+        try {
+          localStorage.setItem(FX_KEY, enabled ? '1' : '0');
+        } catch {
+          /* ignore */
+        }
+        return enabled;
+      },
+      classifyAction,
+      playAction,
+      playSystem,
+      playDice,
+    };
+  })();
+
+  function formatNarrationText(text) {
+    const safe = esc(text);
+    return safe
+      .replace(/([“「][^”」\n]{2,140}[”」])/g, '<span class="n-quote">$1</span>')
+      .replace(/(&quot;[^&\n]{2,120}&quot;)/g, '<span class="n-quote">$1</span>');
+  }
 
   const SESSION_KEY = 'midnight.session.v1';
 
@@ -229,6 +470,9 @@
     lastChatId: null,
     chatSeen: 0,
     lastWorld: null,
+    lastMyZone: null,
+    seenLogIds: new Set(),
+    freshLogIds: new Set(),
     shownEnding: null,
     socketReady: false,
   };
@@ -351,6 +595,7 @@
     wireRoom();
     wireModal();
     wireSound();
+    wireFx();
     wireTheme();
 
     const pathCode = (location.pathname.match(/\/room\/(\d{6})/) || [])[1] || null;
@@ -686,6 +931,10 @@
     state.lastActionId = null;
     state.lastChatId = null;
     state.chatSeen = (roomState.chat || []).length;
+    state.seenLogIds = new Set((roomState.log || []).map((e) => e.id).filter(Boolean));
+    state.freshLogIds = new Set();
+    const meInit = (roomState.players || []).find((p) => p.id === state.me.playerId);
+    state.lastMyZone = meInit ? meInit.zone : null;
     document.body.dataset.view = 'room';
     $('#view-home').hidden = true;
     $('#view-room').hidden = false;
@@ -701,6 +950,9 @@
   function goHome() {
     state.room = null;
     state.me = { code: null, playerId: null, token: null };
+    state.seenLogIds = new Set();
+    state.freshLogIds = new Set();
+    state.lastMyZone = null;
     state.view = 'home';
     document.body.dataset.view = 'home';
     document.body.dataset.world = 'normal';
@@ -754,6 +1006,8 @@
       scene.hidden = true;
     }
 
+    processNewLogEffects(room);
+
     renderParty(room);
     renderDoom(room);
     renderClues(room);
@@ -771,6 +1025,30 @@
     renderDiceStatSelect();
     renderComposerState(room);
     updateTabBadges(room);
+    state.freshLogIds = new Set();
+  }
+
+  function processNewLogEffects(room) {
+    const fresh = new Set();
+    const list = room.log || [];
+    const newEntries = [];
+    for (const e of list) {
+      if (!e || !e.id) continue;
+      if (!state.seenLogIds.has(e.id)) {
+        state.seenLogIds.add(e.id);
+        fresh.add(e.id);
+        newEntries.push(e);
+      }
+    }
+    state.freshLogIds = fresh;
+    if (!newEntries.length) return;
+    // 너무 많은 로그가 한 번에 들어온 경우(재접속 직후 등)는 마지막 3건만 연출
+    const slice = newEntries.slice(-3);
+    for (const e of slice) {
+      if (e.type === 'action' && e.kind !== 'say') FX.playAction(e);
+      else if (e.type === 'system') FX.playSystem(e);
+      else if (e.type === 'dice') FX.playDice(e);
+    }
   }
 
   function renderParty(room) {
@@ -974,12 +1252,109 @@
     });
   }
 
+  function buildDungeonGridHtml(room, { large = false, arrivedZone = null } = {}) {
+    const zones = room.zones || [];
+    const myZone = (room.players.find((p) => p.id === state.me.playerId) || {}).zone;
+    const cols = Math.max(3, ...zones.map((z) => (Number(z.col) || 0) + 1));
+    const rows = Math.max(3, ...zones.map((z) => (Number(z.row) || 0) + 1));
+    const posMap = new Map();
+    zones.forEach((z, idx) => {
+      const col = Number.isFinite(Number(z.col)) ? Number(z.col) : idx % 3;
+      const row = Number.isFinite(Number(z.row)) ? Number(z.row) : Math.floor(idx / 3);
+      posMap.set(`${col},${row}`, { ...z, col, row });
+    });
+
+    const doorClass = (a, b) => {
+      if (!a.discovered || !b.discovered) return 'locked';
+      if (a.state === 'danger' || a.state === 'corrupted' || b.state === 'danger' || b.state === 'corrupted') {
+        return 'danger';
+      }
+      if (a.id === myZone || b.id === myZone) return 'active';
+      return 'lit';
+    };
+
+    const cells = Array.from(posMap.values())
+      .map((z) => {
+        const rightNb = posMap.get(`${z.col + 1},${z.row}`);
+        const bottomNb = posMap.get(`${z.col},${z.row + 1}`);
+        const doorsHtml =
+          (rightNb ? `<i class="dnf-door right ${doorClass(z, rightNb)}" aria-hidden="true"></i>` : '') +
+          (bottomNb ? `<i class="dnf-door bottom ${doorClass(z, bottomNb)}" aria-hidden="true"></i>` : '');
+        const posStyle = `grid-column:${z.col + 1};grid-row:${z.row + 1}`;
+
+        if (!z.discovered) {
+          return `<div class="map-cell dnf-room fog" style="${posStyle}" aria-label="미탐색 구역" title="아직 밝혀지지 않은 구역입니다. 조사나 이동을 통해 길이 열립니다.">
+            <span class="mc-fog-ico">?</span>
+            <span class="mc-name">미탐색</span>
+            ${doorsHtml}
+          </div>`;
+        }
+        const here = room.players.filter((p) => p.zone === z.id);
+        const isCurrent = z.id === myZone;
+        const isVisited = Boolean(z.visited || isCurrent || here.length > 0);
+        const isArrived = Boolean(arrivedZone && arrivedZone === z.id);
+        const mark =
+          z.state === 'danger'
+            ? '!'
+            : z.state === 'corrupted'
+              ? '✕'
+              : z.state === 'clue'
+                ? '◆'
+                : isVisited && !isCurrent
+                  ? '✓'
+                  : '';
+        const statusTitle = { safe: '정상', clue: '단서', danger: '위험', corrupted: '오염' }[z.state] || '정상';
+        return `<button class="map-cell dnf-room ${esc(z.state)}${isCurrent ? ' current' : ''}${isVisited ? ' visited' : ''}${isArrived ? ' just-arrived' : ''}" style="${posStyle}" type="button" data-zone="${z.id}" title="${esc(z.name)} (${statusTitle})${z.note ? ` — ${esc(z.note)}` : ''} · 클릭해 이동">
+          ${isCurrent ? '<span class="mc-now" aria-hidden="true">NOW</span>' : ''}
+          ${mark ? `<span class="mc-mark">${mark}</span>` : ''}
+          <span class="mc-name">${esc(z.name)}</span>
+          ${large && z.note ? `<span class="mc-note">${esc(z.note)}</span>` : ''}
+          <span class="map-tokens">${here
+            .map((p) => `<span class="map-token${p.id === state.me.playerId ? ' me' : ''}" title="${esc(p.name)} (${esc(p.className || '')})">${spriteSvg(p.classId)}</span>`)
+            .join('')}</span>
+          ${doorsHtml}
+        </button>`;
+      })
+      .join('');
+
+    return { cols, rows, html: cells };
+  }
+
+  function wireMapClicks(grid, { closeOnMove = false } = {}) {
+    $$('.map-cell[data-zone]', grid).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!state.room || state.room.gm.busy) return;
+        const res = await emitAck('zone:move', { zoneId: btn.dataset.zone });
+        if (!res || !res.ok) toast((res && res.error) || '이동하지 못했습니다.', 'error');
+        else if (closeOnMove) closeModal();
+      });
+    });
+  }
+
   function renderMap(room) {
     const grid = $('#map-grid');
     if (!grid) return;
-    const myZone = (room.players.find((p) => p.id === state.me.playerId) || {}).zone;
+    const myZone = (room.players.find((p) => p.id === state.me.playerId) || {}).zone || null;
+    const arrivedZone = state.lastMyZone && myZone && state.lastMyZone !== myZone ? myZone : null;
+    state.lastMyZone = myZone;
+
+    const currentZoneObj = (room.zones || []).find((z) => z.id === myZone) || null;
     const loc = $('#map-loc');
-    if (loc) loc.textContent = room.scene.location || '—';
+    if (loc) loc.textContent = (currentZoneObj && currentZoneObj.name) || room.scene.location || '—';
+    const noteEl = $('#map-note');
+    if (noteEl) {
+      noteEl.textContent = currentZoneObj && currentZoneObj.note ? currentZoneObj.note : '방 클릭 시 이동';
+    }
+
+    const discoveredCount = (room.zones || []).filter((z) => z.discovered).length;
+    const visitedCount = (room.zones || []).filter((z) => z.visited || z.id === myZone).length;
+    const totalCount = (room.zones || []).length;
+    const prog = $('#map-progress');
+    if (prog) {
+      prog.textContent = `${discoveredCount}/${totalCount}`;
+      prog.title = `발견 ${discoveredCount}개 · 탐색 ${visitedCount}개 / 전체 ${totalCount}개`;
+    }
+
     const phaseEl = $('#map-phase');
     const phase = room.worldPhase || 'normal';
     if (phaseEl) {
@@ -1003,45 +1378,66 @@
       moodEl.className = `mood-chip ${mood}`;
     }
 
-    grid.innerHTML = room.zones
-      .map((z) => {
-        if (!z.discovered) {
-          return `<button class="map-cell fog" type="button" disabled aria-label="미확인 구역"><span class="mc-name">???</span><span class="mc-mark">?</span></button>`;
-        }
-        const here = room.players.filter((p) => p.zone === z.id);
-        const mark = z.state === 'danger' ? '!' : z.state === 'clue' ? '◆' : z.state === 'corrupted' ? '✕' : '';
-        return `<button class="map-cell ${esc(z.state)}${z.id === myZone ? ' current' : ''}" type="button" data-zone="${z.id}" title="${esc(z.name)}${z.note ? ` — ${esc(z.note)}` : ''}">
-          <span class="mc-name">${esc(z.name)}</span>
-          <span class="mc-mark">${mark}</span>
-          <span class="map-tokens">${here
-            .map((p) => `<span class="map-token${p.id === state.me.playerId ? ' me' : ''}" title="${esc(p.name)}">${spriteSvg(p.classId)}</span>`)
-            .join('')}</span>
-        </button>`;
-      })
-      .join('');
-
-    $$('.map-cell[data-zone]', grid).forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!state.room || state.room.gm.busy) return;
-        const res = await emitAck('zone:move', { zoneId: btn.dataset.zone });
-        if (!res || !res.ok) toast((res && res.error) || '이동하지 못했습니다.', 'error');
-      });
-    });
+    const built = buildDungeonGridHtml(room, { large: false, arrivedZone });
+    grid.style.setProperty('--map-cols', String(built.cols));
+    grid.style.setProperty('--map-rows', String(built.rows));
+    grid.innerHTML = built.html;
+    wireMapClicks(grid);
   }
 
-  function entryHtml(e) {
+  function openMapModal() {
+    const room = state.room;
+    if (!room) return;
+    const built = buildDungeonGridHtml(room, { large: true });
+    const discovered = (room.zones || []).filter((z) => z.discovered);
+    const dirHtml = discovered
+      .map((z) => {
+        const st = { safe: '정상', clue: '단서', danger: '위험', corrupted: '오염' }[z.state] || '정상';
+        const here = room.players.filter((p) => p.zone === z.id).map((p) => p.name).join(', ');
+        return `<div class="map-dir-row ${esc(z.state)}">
+          <span class="md-name">${esc(z.name)}</span>
+          <span class="md-tag">${st}</span>
+          ${here ? `<span class="md-who">${esc(here)}</span>` : ''}
+          ${z.note ? `<span class="md-note">${esc(z.note)}</span>` : ''}
+        </div>`;
+      })
+      .join('');
+    openModal(
+      'DUNGEON MAP · 전체 구역 지도',
+      `<div class="dnf-map-stage is-large">
+        <div class="map-grid dnf-grid is-large" id="modal-map-grid" style="--map-cols:${built.cols};--map-rows:${built.rows}">${built.html}</div>
+      </div>
+      <div class="map-legend is-modal">
+        <span><i class="lg now"></i>현재 위치</span>
+        <span><i class="lg clear"></i>탐색 완료</span>
+        <span><i class="lg clue"></i>단서 구역</span>
+        <span><i class="lg danger"></i>위험 구역</span>
+        <span><i class="lg fog"></i>미탐색</span>
+      </div>
+      <div class="map-dir">${dirHtml || '<p class="muted">아직 밝혀진 구역이 없습니다.</p>'}</div>`
+    );
+    const modalGrid = $('#modal-map-grid');
+    if (modalGrid) wireMapClicks(modalGrid, { closeOnMove: true });
+  }
+
+  function entryHtml(e, isFresh = false) {
     if (e.type === 'narration') {
-      return `<div class="entry narration">
+      return `<div class="entry narration${isFresh ? ' fx-narration-new' : ''}">
         <span class="n-kicker">${esc(e.sceneTitle || 'GM')}</span>
-        <span class="n-text">${esc(e.text)}</span>
+        <span class="n-text">${formatNarrationText(e.text)}</span>
         ${e.model ? `<span class="n-model">${esc(e.model === 'local' ? '기본 오프닝 · AI 열쇠 대기 중' : `GM · ${e.model}`)}</span>` : ''}
       </div>`;
     }
     if (e.type === 'action') {
-      return `<div class="entry action ${e.kind === 'say' ? 'say' : ''}">
+      const fxKind = FX.classifyAction(e.text);
+      return `<div class="entry action fx-kind-${fxKind.type}${e.kind === 'say' ? ' say' : ''}${isFresh ? ' fx-enter' : ''}">
         <span class="a-icon">${e.classIcon || '•'}</span>
         <div class="a-body">
-          <div class="a-name">${esc(e.playerName)} <span class="a-cls">${esc(e.className || '')}</span></div>
+          <div class="a-name">
+            <span>${esc(e.playerName)}</span>
+            <span class="a-cls">${esc(e.className || '')}</span>
+            <span class="a-fx-tag ${fxKind.type}">${fxKind.badge}</span>
+          </div>
           <div class="a-text">${esc(e.text)}</div>
         </div>
       </div>`;
@@ -1060,7 +1456,7 @@
       const pairTxt = is2d10 ? `<span class="mod">(${e.rolls[0]}+${e.rolls[1]})</span> ` : '';
       const mod = e.mod ? `<span class="mod"> ${fmtMod(e.mod)}</span>` : '';
       const total = e.mod ? ` = ${e.total}` : '';
-      return `<div class="entry dice">
+      return `<div class="entry dice${isFresh ? ' fx-enter' : ''}">
         <div class="dice-line ${cls}">
           <span class="who">${esc(e.playerName)}</span>
           <span class="die-tag">${tagLabel}</span>
@@ -1071,7 +1467,7 @@
       </div>`;
     }
     if (e.type === 'system') {
-      return `<div class="entry system ${esc(e.kind || '')}"><span class="s-text">${esc(e.text)}</span></div>`;
+      return `<div class="entry system ${esc(e.kind || '')}${isFresh ? ' fx-enter' : ''}"><span class="s-text">${esc(e.text)}</span></div>`;
     }
     return '';
   }
@@ -1122,7 +1518,7 @@
       return;
     }
 
-    stream.innerHTML = items.map((e) => entryHtml(e)).join('');
+    stream.innerHTML = items.map((e) => entryHtml(e, state.freshLogIds.has(e.id))).join('');
 
     const last = items[items.length - 1];
     if (nearBottom || state.lastCaseId === null) scrollPanelToBottom('#case-stream', false);
@@ -1155,10 +1551,10 @@
         스토리와 무관한 잡담·작전 회의는 오른쪽 「PARTY CHAT」을 쓰세요.
       </div>`;
     } else {
-      html = past.map((e) => entryHtml(e)).join('');
+      html = past.map((e) => entryHtml(e, false)).join('');
       html += `<div class="turn-divider"><span>이번 턴${current.length ? ` · ${current.length}건` : ''}</span></div>`;
       html += current.length
-        ? current.map((e) => entryHtml(e)).join('')
+        ? current.map((e) => entryHtml(e, state.freshLogIds.has(e.id))).join('')
         : `<p class="stream-empty">${
             hasOpenCheck
               ? '이번 턴 대기 중 — 아래 붉은 「GM 판정 요구」 버튼을 눌러 주사위를 굴리거나, 다른 행동을 직접 입력하세요.'
@@ -1433,6 +1829,8 @@
     $('#btn-settings').addEventListener('click', openSettings);
     $('#btn-export').addEventListener('click', exportLog);
     $('#btn-edit-char').addEventListener('click', openCharEditor);
+    const mapExpBtn = $('#btn-map-expand');
+    if (mapExpBtn) mapExpBtn.addEventListener('click', openMapModal);
     $('#btn-start').addEventListener('click', async () => {
       const res = await emitAck('gm:start', {});
       if (!res || !res.ok) toast((res && res.error) || '시작하지 못했습니다.', 'error');
@@ -2369,6 +2767,24 @@
     btn.addEventListener('click', () => {
       Sound.toggle();
       paint();
+    });
+  }
+
+  function wireFx() {
+    const btn = $('#btn-fx');
+    if (!btn) return;
+    const paint = () => {
+      const on = FX.enabled;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.title = on ? '화면·텍스트 이펙트 켜짐 (클릭해 끄기)' : '화면·텍스트 이펙트 꺼짐 (클릭해 켜기)';
+      document.body.dataset.fx = on ? 'on' : 'off';
+    };
+    paint();
+    btn.addEventListener('click', () => {
+      const on = FX.toggle();
+      paint();
+      toast(on ? '화면·텍스트 이펙트를 켰습니다.' : '화면·텍스트 이펙트를 껐습니다.', 'ok');
     });
   }
 

@@ -560,6 +560,15 @@ async function main() {
       appJsText.includes('ac-guide') &&
       appJsText.includes('sug-label') &&
       homeHtml.includes('GM 미전달'));
+    check('던파식 확장 미니맵 · 화면/텍스트 이펙트 마크업·로직 포함',
+      homeHtml.includes('panel-map') &&
+      homeHtml.includes('id="btn-map-expand"') &&
+      homeHtml.includes('id="btn-fx"') &&
+      homeHtml.includes('id="fx-layer"') &&
+      homeHtml.includes('data-tab="map"') &&
+      appJsText.includes('dnf-door') &&
+      appJsText.includes('classifyAction') &&
+      cssText.includes('fx-slash'));
 
     const roomPage = await fetch(`${BASE}/room/123456`);
     const roomHtml = await roomPage.text();
@@ -702,6 +711,9 @@ async function main() {
     check('밝혀진 구역으로 이동', moved.ok === true, JSON.stringify(moved));
     const afterMove = await ack(c, 'room:reconnect', { code, playerId: joinedC.playerId, token: joinedC.token });
     check('이동 후 위치 반영', afterMove.state.players.find((p) => p.id === joinedC.playerId).zone === z2.id);
+    check('이동한 구역 탐색 완료(visited) 표시',
+      afterMove.state.zones.find((z) => z.id === z2.id).visited === true &&
+      new Set(afterMove.state.zones.map((z) => `${z.col},${z.row}`)).size === afterMove.state.zones.length);
     const blocked = await ack(c, 'zone:move', { zoneId: fog.id });
     check('안개 구역 이동 차단', blocked.ok === false, JSON.stringify(blocked));
 

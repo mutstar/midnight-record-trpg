@@ -521,6 +521,7 @@ io.on('connection', (socket) => {
 
     touchPlayer(player);
     player.zone = zone.id;
+    zone.visited = true;
     room.log.push(G.systemEntry(`${player.name} 이(가) ${zone.name} (으)로 이동했다.`, 'move'));
     touch(room);
     broadcast(room);

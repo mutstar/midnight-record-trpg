@@ -83,17 +83,46 @@ const ZONE_NAMES = {
   free: ['입구', '중앙 홀', '조사실', '지하', '비밀 통로', '외곽'],
 };
 
+// 던파(DNF) 스타일 연결형 던전 맵 슬롯 (최대 12방 · 인접 방끼리 복도로 연결)
+const DUNGEON_SLOTS = [
+  { col: 0, row: 1 }, // z1: 입구 (시작 방)
+  { col: 1, row: 1 }, // z2: 중앙 허브
+  { col: 1, row: 0 }, // z3: 상단 분기
+  { col: 2, row: 0 }, // z4: 상단 안쪽 (안개)
+  { col: 2, row: 1 }, // z5: 동쪽 안쪽 (안개)
+  { col: 1, row: 2 }, // z6: 하단 깊은 방 (안개)
+  { col: 2, row: 2 }, // z7: 동남 확장
+  { col: 0, row: 0 }, // z8: 북서 확장
+  { col: 0, row: 2 }, // z9: 남서 확장
+  { col: 3, row: 1 }, // z10: 동쪽 심층
+  { col: 3, row: 0 }, // z11: 북동 심층
+  { col: 3, row: 2 }, // z12: 남동 심층
+];
+
+function nextFreeDungeonSlot(zones) {
+  const used = new Set((zones || []).map((z) => `${z.col},${z.row}`));
+  for (const s of DUNGEON_SLOTS) {
+    if (!used.has(`${s.col},${s.row}`)) return { col: s.col, row: s.row };
+  }
+  const idx = (zones || []).length;
+  return { col: idx % 4, row: Math.floor(idx / 4) % 3 };
+}
+
 function defaultZones(theme) {
   const names = ZONE_NAMES[theme] || ZONE_NAMES.occult;
-  return names.map((name, i) => ({
-    id: `z${i + 1}`,
-    name,
-    col: i % 3,
-    row: Math.floor(i / 3),
-    state: 'safe', // safe | clue | danger | corrupted
-    discovered: i < 3, // 시작 시 3개 구역만 밝혀져 있다 (나머지는 안개)
-    note: '',
-  }));
+  return names.map((name, i) => {
+    const slot = DUNGEON_SLOTS[i] || { col: i % 3, row: Math.floor(i / 3) };
+    return {
+      id: `z${i + 1}`,
+      name,
+      col: slot.col,
+      row: slot.row,
+      state: 'safe', // safe | clue | danger | corrupted
+      discovered: i < 3, // 시작 시 3개 구역만 밝혀져 있다 (나머지는 안개)
+      visited: i === 0, // 시작 방만 탐색 완료 표시
+      note: '',
+    };
+  });
 }
 
 // ────────────────────────────── 기본 유틸 ──────────────────────────────
@@ -798,9 +827,19 @@ function ensureZone(room, name) {
   let zone = room.zones.find((z) => z.name === n);
   if (!zone) zone = room.zones.find((z) => z.name.includes(n) || n.includes(z.name));
   if (zone) return zone;
-  if (room.zones.length >= 8) return null;
+  if (room.zones.length >= 12) return null;
   const i = room.zones.length;
-  zone = { id: `z${i + 1}`, name: n, col: i % 3, row: Math.floor(i / 3) % 2, state: 'safe', discovered: true, note: '' };
+  const slot = nextFreeDungeonSlot(room.zones);
+  zone = {
+    id: `z${i + 1}`,
+    name: n,
+    col: slot.col,
+    row: slot.row,
+    state: 'safe',
+    discovered: true,
+    visited: false,
+    note: '',
+  };
   room.zones.push(zone);
   return zone;
 }
@@ -847,15 +886,19 @@ function applyGmResult(room, result) {
 
   // 오프닝에서 AI가 즉흥 세계관 장소 목록(initialZones)을 주면 기본 placeholder 지도를 교체
   if (room.turn === 0 && Array.isArray(result.initialZones) && result.initialZones.length >= 3) {
-    room.zones = result.initialZones.slice(0, 6).map((name, i) => ({
-      id: `z${i + 1}`,
-      name,
-      col: i % 3,
-      row: Math.floor(i / 3),
-      state: 'safe',
-      discovered: i < 3,
-      note: '',
-    }));
+    room.zones = result.initialZones.slice(0, 6).map((name, i) => {
+      const slot = DUNGEON_SLOTS[i] || { col: i % 3, row: Math.floor(i / 3) };
+      return {
+        id: `z${i + 1}`,
+        name,
+        col: slot.col,
+        row: slot.row,
+        state: 'safe',
+        discovered: i < 3,
+        visited: i === 0,
+        note: '',
+      };
+    });
     for (const p of room.players) p.zone = room.zones[0].id;
   }
 
@@ -874,6 +917,7 @@ function applyGmResult(room, result) {
     const zone = ensureZone(room, result.location);
     if (zone) {
       zone.discovered = true;
+      zone.visited = true;
       room.scene.location = zone.name;
       for (const p of room.players) p.zone = zone.id;
       const line = `장면 이동 — ${zone.name}`;
