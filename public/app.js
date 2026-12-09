@@ -2428,33 +2428,46 @@
     const bgm = window.MidnightBGM;
     const bgmSt = bgm ? bgm.getState() : null;
     const bgmVolPct = bgmSt ? Math.round(bgmSt.volume * 100) : 42;
-    const bgmPreviewItems = [
-      { id: 'calm', label: '평온 · 사티' },
-      { id: 'mystery', label: '추리 · 베토벤' },
-      { id: 'tense', label: '긴박 · 바흐' },
-      { id: 'horror', label: '공포 · 헨델' },
-      { id: 'otherworld', label: '이계 · 생상스' },
+    const bgmMoodRows = [
+      { id: 'calm', label: '평온' },
+      { id: 'mystery', label: '추리' },
+      { id: 'tense', label: '긴박' },
+      { id: 'horror', label: '공포' },
+      { id: 'otherworld', label: '이계' },
     ];
     const bgmSection = bgm
       ? `<div class="bgm-panel">
            <div class="bgm-head">
-             <span class="field-label" style="margin:0">배경음악 (8비트 클래식 BGM)</span>
-             <button type="button" class="btn btn-ghost btn-sm" id="bgm-mute-toggle">${bgmSt.muted ? 'BGM 켜기' : 'BGM 끄기'}</button>
+             <span class="field-label" style="margin:0">배경음악 (8비트 클래식 · 무드별 랜덤)</span>
+             <div class="bgm-head-btns">
+               <button type="button" class="btn btn-ghost btn-sm" id="bgm-shuffle" title="현재 무드의 다른 곡으로 랜덤 전환">다른 곡</button>
+               <button type="button" class="btn btn-ghost btn-sm" id="bgm-mute-toggle">${bgmSt.muted ? 'BGM 켜기' : 'BGM 끄기'}</button>
+             </div>
            </div>
            <div class="bgm-now" id="bgm-now">${bgmSt.muted ? '꺼짐' : `재생 중: <strong>${esc(bgmSt.title || '대기')}</strong>`}</div>
            <div class="bgm-vol-row">
              <span class="field-label" style="margin:0;min-width:34px">음량</span>
              <input id="bgm-vol" type="range" min="0" max="100" step="1" value="${bgmVolPct}" aria-label="배경음악 음량" />
              <span class="bgm-vol-val" id="bgm-vol-val">${bgmVolPct}%</span>
+             <button type="button" class="bgm-chip${!bgmSt.previewMood ? ' is-active' : ''}" data-bgm-auto="1" title="장면 분위기에 맞춰 랜덤 자동 전환">장면 자동</button>
            </div>
-           <div class="bgm-preview-row" id="bgm-preview-row">
-             ${bgmPreviewItems
-               .map(
-                 (item) =>
-                   `<button type="button" class="bgm-chip${!bgmSt.muted && (bgmSt.previewMood || bgmSt.roomMood) === item.id ? ' is-active' : ''}" data-bgm-preview="${item.id}">${item.label}</button>`
-               )
+           <div class="bgm-groups" id="bgm-preview-row">
+             ${bgmMoodRows
+               .map((row) => {
+                 const tracks = typeof bgm.getPlaylist === 'function' ? bgm.getPlaylist(row.id) : [];
+                 return `<div class="bgm-group">
+                   <span class="bgm-group-lbl">${row.label}</span>
+                   <div class="bgm-preview-row">
+                     ${tracks
+                       .map(
+                         (tr) =>
+                           `<button type="button" class="bgm-chip${!bgmSt.muted && bgmSt.trackId === tr.id ? ' is-active' : ''}" data-bgm-preview="${row.id}" data-bgm-track="${esc(tr.id)}" title="${esc(tr.title)}">${esc(tr.shortLabel || tr.title)}</button>`
+                       )
+                       .join('')}
+                   </div>
+                 </div>`;
+               })
                .join('')}
-             <button type="button" class="bgm-chip${!bgmSt.previewMood ? ' is-active' : ''}" data-bgm-auto="1" title="장면 분위기에 맞춰 자동 전환">장면 자동</button>
            </div>
          </div>`
       : '';
@@ -2537,9 +2550,8 @@
         if (btnToggle) btnToggle.textContent = st.muted ? 'BGM 켜기' : 'BGM 끄기';
         if (valEl) valEl.textContent = `${pct}%`;
         if (volEl && document.activeElement !== volEl) volEl.value = String(pct);
-        const activeId = st.previewMood || st.roomMood;
         $$('[data-bgm-preview]').forEach((b) => {
-          b.classList.toggle('is-active', !st.muted && b.dataset.bgmPreview === activeId);
+          b.classList.toggle('is-active', !st.muted && st.trackId === b.dataset.bgmTrack);
         });
         const autoBtn = $('[data-bgm-auto]');
         if (autoBtn) autoBtn.classList.toggle('is-active', !st.previewMood);
@@ -2548,6 +2560,13 @@
       if (volInput) {
         volInput.addEventListener('input', () => {
           bgm.setVolume(Number(volInput.value) / 100);
+          paintSettingsBgm();
+        });
+      }
+      const shuffleBtn = $('#bgm-shuffle');
+      if (shuffleBtn) {
+        shuffleBtn.addEventListener('click', () => {
+          if (typeof bgm.nextTrack === 'function') bgm.nextTrack();
           paintSettingsBgm();
         });
       }
@@ -2560,7 +2579,7 @@
       }
       $$('[data-bgm-preview]').forEach((b) => {
         b.addEventListener('click', () => {
-          bgm.preview(b.dataset.bgmPreview);
+          bgm.preview(b.dataset.bgmPreview, b.dataset.bgmTrack || null);
           paintSettingsBgm();
         });
       });

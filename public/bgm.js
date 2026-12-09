@@ -1,11 +1,10 @@
-/* 자정기록 · MIDNIGHT RECORD — 8-bit Classical Hybrid BGM Engine (NES 2A03 Web Audio + MP3 Drop-in) */
+/* 자정기록 · MIDNIGHT RECORD — 8-bit Classical Hybrid BGM Engine (13-Track Random Playlist + MP3 Drop-in) */
 (() => {
   'use strict';
 
   const MOODS = ['calm', 'mystery', 'tense', 'horror', 'otherworld'];
   const STORAGE_MUTE = 'midnight.bgmMuted';
   const STORAGE_VOL = 'midnight.bgmVol';
-
   const DEFAULT_VOL = 0.42;
 
   function midiToFreq(m) {
@@ -16,10 +15,7 @@
     const harmonics = 32;
     const real = new Float32Array(harmonics);
     const imag = new Float32Array(harmonics);
-    real[0] = 0;
-    imag[0] = 0;
     for (let n = 1; n < harmonics; n += 1) {
-      // Slightly soften ultra-high harmonics for pleasant, non-harsh 8-bit tone
       const roll = Math.pow(0.955, n - 1);
       imag[n] = (2 / (n * Math.PI)) * Math.sin(n * Math.PI * duty) * roll;
     }
@@ -31,14 +27,12 @@
     const real = new Float32Array(harmonics);
     const imag = new Float32Array(harmonics);
     for (let n = 1; n < harmonics; n += 1) {
-      const weight = n === 1 ? 1.0 : n === 2 ? 0.52 : n === 3 ? 0.38 : n === 5 ? 0.24 : 0.14 / n;
-      imag[n] = weight;
+      imag[n] = n === 1 ? 1.0 : n === 2 ? 0.52 : n === 3 ? 0.38 : n === 5 ? 0.24 : 0.14 / n;
     }
     return ctx.createPeriodicWave(real, imag, { disableNormalization: false });
   }
 
   function createNesTriangleWave(ctx) {
-    // Classic warm NES triangle with odd harmonics (1/n^2)
     const harmonics = 16;
     const real = new Float32Array(harmonics);
     const imag = new Float32Array(harmonics);
@@ -69,10 +63,35 @@
     let roomActive = false;
     let roomMood = 'calm';
     let previewMood = null;
+    let previewTrackId = null;
     let currentMood = null;
-    let activeEngine = null; // { kind: 'synth'|'audio', mood, stop(fadeSec), setVolume(v) }
-    let listeners = new Set();
+    let currentTrack = null;
+    const lastPlayedByMood = {};
+    let activeEngine = null;
+    const listeners = new Set();
     let unlockBound = false;
+
+    function getPlaylistRaw(mood) {
+      const m = MOODS.includes(mood) ? mood : 'calm';
+      const pls = window.MIDNIGHT_BGM_PLAYLISTS;
+      if (pls && Array.isArray(pls[m]) && pls[m].length) return pls[m];
+      const sc = window.MIDNIGHT_BGM_SCORES && (window.MIDNIGHT_BGM_SCORES[m] || window.MIDNIGHT_BGM_SCORES.calm);
+      return sc ? [sc] : [];
+    }
+
+    function pickTrack(mood, { trackId = null, excludeId = null } = {}) {
+      const list = getPlaylistRaw(mood);
+      if (!list.length) return null;
+      if (trackId) {
+        const hit = list.find((t) => t.id === trackId);
+        if (hit) return hit;
+      }
+      if (list.length === 1) return list[0];
+      const avoid = excludeId || lastPlayedByMood[mood] || null;
+      const pool = avoid ? list.filter((t) => t.id !== avoid) : list;
+      const candidates = pool.length ? pool : list;
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    }
 
     function notify() {
       const info = getState();
@@ -132,11 +151,6 @@
       window.addEventListener('keydown', unlock, { passive: true });
     }
 
-    function getScore(mood) {
-      const map = window.MIDNIGHT_BGM_SCORES || {};
-      return map[mood] || map.calm || null;
-    }
-
     function startAudioFileEngine(mood, url) {
       const audio = new Audio(url);
       audio.loop = true;
@@ -166,13 +180,12 @@
 
       audio.play().then(() => {
         if (!stopped) rampTo(targetVol(), 600);
-      }).catch(() => {
-        // Autoplay blocked until next user gesture; unlock listener will retry
-      });
+      }).catch(() => {});
 
       return {
         kind: 'audio',
         mood,
+        trackId: `custom-${mood}`,
         setVolume() {
           if (!stopped) audio.volume = targetVol();
         },
@@ -191,12 +204,10 @@
       };
     }
 
-    function startSynthEngine(mood) {
+    function startSynthEngine(mood, score, { autoRotate = true } = {}) {
       const c = ensureContext();
-      const score = getScore(mood);
       if (!c || !score) return null;
 
-      // Per-track bus: dry + subtle retro slapback delay -> lowpass -> trackGain -> masterGain
       const trackGain = c.createGain();
       trackGain.gain.setValueAtTime(0.0001, c.currentTime);
       trackGain.gain.linearRampToValueAtTime(score.gain || 0.85, c.currentTime + 0.55);
@@ -225,7 +236,6 @@
       wetGain.connect(trackGain);
       trackGain.connect(masterGain);
 
-      // Build per-voice channel nodes (gain + optional stereo panner)
       const voiceChannels = score.voices.map((v) => {
         const g = c.createGain();
         g.gain.value = v.vol || 0.25;
@@ -248,7 +258,9 @@
       const loopSec = Math.max(4, Number(score.loopSec) || 60);
       const startOrigin = c.currentTime + 0.08;
       let stopped = false;
+      let rotated = false;
       const activeOscs = new Set();
+      const canRotate = autoRotate && getPlaylistRaw(mood).length > 1;
 
       function scheduleNote(ch, when, durSec, midi) {
         if (stopped || when < c.currentTime - 0.05) return;
@@ -268,12 +280,10 @@
         env.gain.setValueAtTime(0.0001, t0);
 
         if (mode === 'pluck') {
-          // Crisp harpsichord / celesta 8-bit pluck
           env.gain.linearRampToValueAtTime(1.0, t0 + 0.006);
           env.gain.exponentialRampToValueAtTime(0.32, t0 + Math.min(0.14, d * 0.55));
           env.gain.exponentialRampToValueAtTime(0.0008, t0 + d + 0.055);
         } else if (mode === 'staccato') {
-          // Punchy baroque 8-bit articulation
           env.gain.linearRampToValueAtTime(1.0, t0 + 0.007);
           env.gain.exponentialRampToValueAtTime(0.55, t0 + Math.min(0.12, d * 0.6));
           env.gain.exponentialRampToValueAtTime(0.0008, t0 + d * 0.92 + 0.03);
@@ -282,7 +292,6 @@
           env.gain.exponentialRampToValueAtTime(0.42, t0 + Math.min(0.35, d * 0.7));
           env.gain.exponentialRampToValueAtTime(0.0008, t0 + d + 0.09);
         } else {
-          // Warm singing sustain
           env.gain.linearRampToValueAtTime(0.95, t0 + 0.022);
           env.gain.setValueAtTime(0.84, t0 + Math.max(0.03, d * 0.78));
           env.gain.exponentialRampToValueAtTime(0.0008, t0 + d + 0.08);
@@ -308,7 +317,19 @@
       function tick() {
         if (stopped || !ctx || ctx.state !== 'running') return;
         const now = c.currentTime;
-        const horizon = now + 0.28;
+        const horizon = now + 0.34;
+
+        // If mood has multiple tracks and autoRotate is enabled, smoothly shuffle to another track after 1 full cycle!
+        if (canRotate && !rotated && now - startOrigin >= loopSec - 0.15) {
+          rotated = true;
+          setTimeout(() => {
+            if (!stopped && currentMood === mood && currentTrack && currentTrack.id === score.id) {
+              syncPlayback({ forceNewTrack: true });
+            }
+          }, 120);
+          return;
+        }
+
         const curCycle = Math.max(0, Math.floor((now - startOrigin) / loopSec));
 
         for (let vi = 0; vi < voiceChannels.length; vi += 1) {
@@ -317,7 +338,6 @@
           const len = notes.length;
           if (!len) continue;
 
-          // If tab slept for multiple loops, jump cleanly to current cycle
           if (ch.cycle < curCycle - 1) {
             ch.cycle = curCycle;
             ch.cursor = 0;
@@ -327,6 +347,7 @@
           while (safety < 256) {
             safety += 1;
             if (ch.cursor >= len) {
+              if (canRotate) break; // Wait cleanly for rotation at end of cycle
               ch.cursor = 0;
               ch.cycle += 1;
             }
@@ -348,6 +369,7 @@
       return {
         kind: 'synth',
         mood,
+        trackId: score.id,
         setVolume() {
           if (masterGain && ctx) {
             masterGain.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.04);
@@ -389,7 +411,7 @@
       };
     }
 
-    function syncPlayback() {
+    function syncPlayback({ forceNewTrack = false } = {}) {
       const targetMood = previewMood || (roomActive ? roomMood : null);
       if (muted || !targetMood) {
         if (activeEngine) {
@@ -401,12 +423,22 @@
         return;
       }
 
-      if (activeEngine && currentMood === targetMood) {
+      const desiredTrackId = previewMood ? previewTrackId : null;
+      const sameMood = currentMood === targetMood;
+      const sameTrack = !desiredTrackId || (currentTrack && currentTrack.id === desiredTrackId);
+
+      if (!forceNewTrack && activeEngine && sameMood && sameTrack) {
         activeEngine.setVolume();
         if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
         notify();
         return;
       }
+
+      const prevId = currentTrack ? currentTrack.id : lastPlayedByMood[targetMood] || null;
+      const nextTrack = pickTrack(targetMood, {
+        trackId: desiredTrackId,
+        excludeId: forceNewTrack || !sameMood ? prevId : null,
+      });
 
       if (activeEngine) {
         activeEngine.stop(0.7);
@@ -414,27 +446,34 @@
       }
 
       currentMood = targetMood;
+      currentTrack = nextTrack;
+      if (nextTrack) lastPlayedByMood[targetMood] = nextTrack.id;
+
       const customUrl = customFiles && customFiles[targetMood];
-      if (customUrl) {
+      if (customUrl && !desiredTrackId) {
         activeEngine = startAudioFileEngine(targetMood, customUrl);
-      } else {
-        activeEngine = startSynthEngine(targetMood);
+      } else if (nextTrack) {
+        // Lock loop on specific preview track; auto-rotate randomly in normal gameplay!
+        activeEngine = startSynthEngine(targetMood, nextTrack, { autoRotate: !desiredTrackId });
       }
       notify();
     }
 
     function getState() {
       const activeMood = previewMood || (roomActive ? roomMood : null);
-      const score = activeMood ? getScore(activeMood) : null;
+      const track = currentTrack || (activeMood ? pickTrack(activeMood, { trackId: previewTrackId }) : null);
       return {
         muted,
         volume,
         roomActive,
         roomMood,
         previewMood,
+        previewTrackId,
         playingMood: currentMood,
-        title: score ? score.title : '',
-        source: activeMood && customFiles[activeMood] ? 'audio' : '8bit',
+        trackId: track ? track.id : null,
+        title: track ? track.title : '',
+        shortLabel: track ? (track.shortLabel || track.title) : '',
+        source: activeMood && customFiles[activeMood] && !previewTrackId ? 'audio' : '8bit',
       };
     }
 
@@ -449,8 +488,20 @@
         return volume;
       },
       getState,
+      getPlaylist(mood) {
+        return getPlaylistRaw(mood).map((t) => ({
+          id: t.id,
+          mood: t.mood || mood,
+          title: t.title,
+          shortLabel: t.shortLabel || t.title,
+          composer: t.composer,
+          work: t.work,
+          loopSec: t.loopSec,
+        }));
+      },
       getTrackMeta(mood) {
-        const sc = getScore(mood);
+        const list = getPlaylistRaw(mood);
+        const sc = list[0];
         if (!sc) return null;
         return {
           id: sc.id,
@@ -458,6 +509,7 @@
           composer: sc.composer,
           work: sc.work,
           loopSec: sc.loopSec,
+          count: list.length,
           custom: Boolean(customFiles && customFiles[mood]),
         };
       },
@@ -468,15 +520,16 @@
       },
       setMood(mood) {
         const next = MOODS.includes(mood) ? mood : 'calm';
+        const changed = roomMood !== next;
         roomActive = true;
-        if (roomMood !== next || !activeEngine) {
-          roomMood = next;
-          if (!previewMood) syncPlayback();
+        roomMood = next;
+        if (!previewMood && (changed || !activeEngine)) {
+          syncPlayback({ forceNewTrack: changed });
         }
       },
-      preview(mood) {
-        const next = MOODS.includes(mood) ? mood : 'calm';
-        previewMood = next;
+      nextTrack() {
+        const target = previewMood || (roomActive ? roomMood : 'calm');
+        if (previewMood) previewTrackId = null;
         if (muted) {
           muted = false;
           try {
@@ -486,16 +539,39 @@
           }
         }
         ensureContext();
-        syncPlayback();
+        if (!roomActive && !previewMood) {
+          roomActive = true;
+          roomMood = target;
+        }
+        syncPlayback({ forceNewTrack: true });
+        return getState();
+      },
+      preview(mood, trackId = null) {
+        const next = MOODS.includes(mood) ? mood : 'calm';
+        previewMood = next;
+        previewTrackId = trackId || null;
+        if (muted) {
+          muted = false;
+          try {
+            localStorage.setItem(STORAGE_MUTE, '0');
+          } catch {
+            /* ignore */
+          }
+        }
+        ensureContext();
+        syncPlayback({ forceNewTrack: !trackId });
       },
       clearPreview() {
-        if (!previewMood) return;
+        if (!previewMood && !previewTrackId) return;
         previewMood = null;
+        previewTrackId = null;
         syncPlayback();
       },
       stop() {
         roomActive = false;
         previewMood = null;
+        previewTrackId = null;
+        currentTrack = null;
         syncPlayback();
       },
       toggle() {
