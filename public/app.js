@@ -320,12 +320,9 @@
     state.classes = meta.classes;
     state.stats = meta.stats;
     state.themes = meta.themes;
-    state.selectedClass = state.classes[0].id;
-    state.createStats = { ...state.classes[0].stats };
+    state.createStats = { ...(meta.defaultStats || { STR: 12, DEX: 12, CON: 12, INT: 12, WIS: 12, CHA: 12 }) };
 
-    renderClasses();
     renderStatsEditor();
-    renderJoinClassSelect();
     renderDiceStatSelect();
     renderDiceTray();
     renderKeyAvailability();
@@ -494,12 +491,18 @@
   function renderDiceTray() {
     const tray = $('#dice-tray');
     if (!tray) return;
-    tray.innerHTML = [20, 12, 10, 8, 6, 4]
-      .map(
-        (s) =>
-          `<button class="die-btn" data-sides="${s}" aria-label="d${s} 굴리기"><span class="die-shape">${dieSvg(s)}</span><em>d${s}</em></button>`
-      )
-      .join('');
+    tray.innerHTML = `
+      <button class="die-btn die-2d10" id="btn-roll-2d10" type="button" aria-label="2d10 주사위 굴리기">
+        <span class="die-pair">
+          <span class="die-shape">${dieSvg(10)}</span>
+          <span class="die-plus">+</span>
+          <span class="die-shape">${dieSvg(10)}</span>
+        </span>
+        <span class="die-2d10-copy">
+          <strong>2d10 굴리기</strong>
+          <em>10면체 2개 · 합 2~20 (10+10 대성공 · 1+1 대실패)</em>
+        </span>
+      </button>`;
   }
 
   function renderDiceStatSelect() {    const sel = $('#dice-stat');
@@ -586,7 +589,9 @@
       e.preventDefault();
       showFormError('create', '');
       const playerName = $('#create-char-name').value.trim();
-      if (!playerName) return showFormError('create', '조사자 이름을 적어 주세요.');
+      const customClass = ($('#create-custom-class') && $('#create-custom-class').value.trim()) || '';
+      if (!playerName) return showFormError('create', '이름을 적어 주세요.');
+      if (!customClass) return showFormError('create', '직업이나 역할을 자유롭게 적어 주세요.');
       const btn = $('#btn-create');
       btn.disabled = true;
       btn.textContent = '사건 파일 만드는 중…';
@@ -596,8 +601,7 @@
         theme: themeBtn ? themeBtn.dataset.theme : 'sandbox',
         hint: $('#create-hint').value.trim(),
         playerName,
-        classId: state.selectedClass,
-        customClass: ($('#create-custom-class') && $('#create-custom-class').value.trim()) || '',
+        customClass,
         stats: state.createStats,
         specialty: $('#create-specialty').value.trim(),
         apiKey: $('#create-key').value.trim(),
@@ -615,16 +619,19 @@
       showFormError('join', '');
       const code = $('#join-code').value.trim();
       const playerName = $('#join-char-name').value.trim();
+      const customClass = ($('#join-custom-class') && $('#join-custom-class').value.trim()) || '';
+      const specialty = ($('#join-specialty') && $('#join-specialty').value.trim()) || '';
       if (code.length !== 6) return showFormError('join', '6자리 참가 코드를 확인해 주세요.');
       if (!playerName) return showFormError('join', '이름을 적어 주세요.');
+      if (!customClass) return showFormError('join', '직업이나 역할을 자유롭게 적어 주세요.');
       const btn = $('#btn-join');
       btn.disabled = true;
       btn.textContent = '합류하는 중…';
       const res = await emitAck('room:join', {
         code,
         playerName,
-        classId: $('#join-class').value,
-        customClass: ($('#join-custom-class') && $('#join-custom-class').value.trim()) || '',
+        customClass,
+        specialty,
       });
       btn.disabled = false;
       btn.textContent = '합류하기';
@@ -899,7 +906,7 @@
       open
         .map(
           (c) =>
-            `<button class="ac-btn" data-check="${c.id}" type="button">🎲 [${esc(statKo(c.stat))}(${esc(c.stat)}) 판정 · DC ${c.dc}] 굴리기</button>`
+            `<button class="ac-btn" data-check="${c.id}" type="button">🎲 [${esc(statKo(c.stat))}(${esc(c.stat)}) 판정 · 2d10 · DC ${c.dc}] 굴리기</button>`
         )
         .join('');
     $$('.ac-btn', box).forEach((btn) => {
@@ -995,13 +1002,16 @@
           : e.fumble
             ? '<span class="verdict lose">FUMBLE</span>'
             : '';
+      const is2d10 = Array.isArray(e.rolls) && e.rolls.length === 2;
+      const tagLabel = is2d10 ? '2d10' : `d${e.sides}`;
+      const pairTxt = is2d10 ? `<span class="mod">(${e.rolls[0]}+${e.rolls[1]})</span> ` : '';
       const mod = e.mod ? `<span class="mod"> ${fmtMod(e.mod)}</span>` : '';
       const total = e.mod ? ` = ${e.total}` : '';
       return `<div class="entry dice">
         <div class="dice-line ${cls}">
           <span class="who">${esc(e.playerName)}</span>
-          <span class="die-tag">d${e.sides}</span>
-          <span class="roll">${e.value}${mod}${total}</span>
+          <span class="die-tag">${tagLabel}</span>
+          <span class="roll">${pairTxt}${e.value}${mod}${total}</span>
           ${verdict}
           ${e.dc != null ? `<span class="lbl">DC ${e.dc}${e.label ? ` · ${esc(e.label)}` : ''}</span>` : e.label ? `<span class="lbl">${esc(e.label)}</span>` : ''}
         </div>
@@ -1212,8 +1222,8 @@
           ${c.reason ? `<div class="check-reason">${esc(c.reason)}</div>` : ''}
           ${
             done
-              ? `<div class="check-result ${done.success ? 'win' : 'lose'}">${esc(done.playerName)} · ${done.value}${done.mod ? fmtMod(done.mod) : ''} = ${done.total} ${done.crit ? '· CRITICAL' : done.fumble ? '· FUMBLE' : ''}</div>`
-              : `<button class="btn btn-ghost btn-sm check-btn" data-check="${c.id}">d20 + ${c.stat} 굴리기</button>`
+              ? `<div class="check-result ${done.success ? 'win' : 'lose'}">${esc(done.playerName)} · ${Array.isArray(done.rolls) && done.rolls.length === 2 ? `(${done.rolls[0]}+${done.rolls[1]}) ` : ''}${done.value}${done.mod ? fmtMod(done.mod) : ''} = ${done.total} ${done.crit ? '· CRITICAL' : done.fumble ? '· FUMBLE' : ''}</div>`
+              : `<button class="btn btn-ghost btn-sm check-btn" data-check="${c.id}">2d10 + ${c.stat} 굴리기</button>`
           }
         </div>`;
       })
@@ -1344,9 +1354,13 @@
       if (!res || !res.ok) toast((res && res.error) || '시작하지 못했습니다.', 'error');
     });
 
-    $$('.die-btn').forEach((btn) => {
-      btn.addEventListener('click', () => rollDice(Number(btn.dataset.sides)));
-    });
+    const roll2d10Btn = $('#btn-roll-2d10');
+    if (roll2d10Btn) {
+      roll2d10Btn.addEventListener('click', () => {
+        const stat = $('#dice-stat').value || null;
+        rollDice(stat);
+      });
+    }
 
     $('#btn-stat-roll').addEventListener('click', () => {
       const stat = $('#dice-stat').value || null;
@@ -1354,7 +1368,7 @@
         toast('능력치를 먼저 고르면 보정이 붙습니다.', 'error');
         return;
       }
-      rollDice(20, stat);
+      rollDice(stat);
     });
 
     $('#dice-dc').addEventListener('input', (e) => {
@@ -1459,14 +1473,11 @@
     if (chatBadge) chatBadge.hidden = !(unseen > 0 && state.tab !== 'chat');
   }
 
-  async function rollDice(sides, stat) {
+  async function rollDice(stat) {
     if (!state.room) return;
-    if (state.room.gm.busy) {
-      /* 주사위는 GM 작업 중에도 굴릴 수 있다 */
-    }
     const dcRaw = $('#dice-dc').value;
     const dc = dcRaw ? Number(dcRaw) : null;
-    const res = await emitAck('dice:roll', { sides, stat: stat || null, dc });
+    const res = await emitAck('dice:roll', { stat: stat || null, dc });
     if (!res || !res.ok) toast((res && res.error) || '주사위를 굴리지 못했습니다.', 'error');
   }
 
@@ -1767,29 +1778,41 @@
       const layer = $('#dice-layer');
       const pop = document.createElement('div');
       pop.className = `dice-pop${e.crit ? ' crit' : ''}${e.fumble ? ' fumble' : ''}`;
-      const sides = Number(e.sides) || 20;
+      const is2d10 = Array.isArray(e.rolls) && e.rolls.length === 2;
+      const sides = is2d10 ? 10 : Number(e.sides) || 10;
       const statLabel = e.stat ? ` · ${esc(e.stat)}${e.statKo ? ` ${esc(e.statKo)}` : ''}` : '';
+      const rollTitle = is2d10 ? '2d10' : `d${sides}`;
 
       pop.innerHTML = `
         <div class="dp-rays"></div>
-        <div class="dp-who"><b>${esc(e.playerName)}</b> · d${sides}${statLabel}</div>
-        <div class="dp-die">${dieSvg(sides)}<span class="dp-num">?</span></div>
+        <div class="dp-who"><b>${esc(e.playerName)}</b> · ${rollTitle}${statLabel}</div>
+        ${
+          is2d10
+            ? `<div class="dp-dice-pair">
+                 <div class="dp-die dp-die-sm">${dieSvg(10)}<span class="dp-num dp-num-1">?</span></div>
+                 <span class="dp-plus">+</span>
+                 <div class="dp-die dp-die-sm">${dieSvg(10)}<span class="dp-num dp-num-2">?</span></div>
+               </div>`
+            : `<div class="dp-die">${dieSvg(sides)}<span class="dp-num">?</span></div>`
+        }
         <div class="dp-total"></div>
         <div class="dp-verdict"></div>
         <div class="dp-label">${esc(e.label || '')}</div>
         <div class="dp-stamp"></div>`;
       layer.appendChild(pop);
 
-      const dieEl = $('.dp-die', pop);
-      const numEl = $('.dp-num', pop);
+      const dieEls = $$('.dp-die', pop);
+      const num1 = is2d10 ? $('.dp-num-1', pop) : $('.dp-num', pop);
+      const num2 = is2d10 ? $('.dp-num-2', pop) : null;
       const totalEl = $('.dp-total', pop);
       const verdictEl = $('.dp-verdict', pop);
       const stampEl = $('.dp-stamp', pop);
 
-      dieEl.classList.add('rolling');
+      dieEls.forEach((el) => el.classList.add('rolling'));
       let ticks = 0;
       const iv = setInterval(() => {
-        numEl.textContent = String(1 + Math.floor(Math.random() * sides));
+        num1.textContent = String(1 + Math.floor(Math.random() * sides));
+        if (num2) num2.textContent = String(1 + Math.floor(Math.random() * sides));
         ticks += 1;
         if (ticks % 3 === 0) Sound.tick();
         if (ticks > 16) {
@@ -1799,12 +1822,22 @@
       }, 55);
 
       function settle() {
-        dieEl.classList.remove('rolling');
-        numEl.textContent = String(e.value);
-        if (e.mod) {
-          totalEl.innerHTML = `${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
+        dieEls.forEach((el) => el.classList.remove('rolling'));
+        if (is2d10) {
+          num1.textContent = String(e.rolls[0]);
+          num2.textContent = String(e.rolls[1]);
+          if (e.mod) {
+            totalEl.innerHTML = `(${e.rolls[0]} + ${e.rolls[1]}) ${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
+          } else {
+            totalEl.innerHTML = `${e.rolls[0]} + ${e.rolls[1]} = <b>${e.total}</b>`;
+          }
         } else {
-          totalEl.innerHTML = `d${sides} · <b>${e.total}</b>`;
+          num1.textContent = String(e.value);
+          if (e.mod) {
+            totalEl.innerHTML = `${e.value} <span class="mod">${fmtMod(e.mod)}</span> = <b>${e.total}</b>`;
+          } else {
+            totalEl.innerHTML = `d${sides} · <b>${e.total}</b>`;
+          }
         }
 
         let stamp = '';

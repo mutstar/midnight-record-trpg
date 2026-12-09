@@ -103,7 +103,7 @@ app.get('/api/status', (_req, res) => {
 });
 
 app.get('/api/classes', (_req, res) => {
-  res.json({ ok: true, classes: G.CLASSES, stats: G.STATS, themes: G.THEMES });
+  res.json({ ok: true, classes: G.CLASSES, stats: G.STATS, defaultStats: G.DEFAULT_FREE_STATS, themes: G.THEMES });
 });
 
 app.get('/room/:code', (_req, res) => {
@@ -358,7 +358,7 @@ io.on('connection', (socket) => {
       const character = G.buildCharacter({
         name: payload.playerName,
         classId: payload.classId,
-        customClass: payload.customClass,
+        customClass: payload.customClass || payload.job || '',
         stats: payload.stats,
         specialty: payload.specialty,
       });
@@ -414,7 +414,7 @@ io.on('connection', (socket) => {
       const character = G.buildCharacter({
         name: payload.playerName,
         classId: payload.classId,
-        customClass: payload.customClass,
+        customClass: payload.customClass || payload.job || '',
         stats: payload.stats,
         specialty: payload.specialty,
       });
@@ -498,9 +498,9 @@ io.on('connection', (socket) => {
       player.hp.cur = Math.max(1, Math.min(newMax, player.hp.cur + Math.max(0, diff)));
     }
     const specialty = G.cleanText(payload.specialty, 90);
-    if (specialty) player.specialty = specialty;
+    if (payload.specialty !== undefined) player.specialty = specialty;
     if (payload.customClass !== undefined) {
-      player.customClass = G.cleanText(String(payload.customClass || ''), 16);
+      player.customClass = G.cleanText(String(payload.customClass || ''), 18) || '자유 여행자';
     }
     touchPlayer(player);
     touch(room);
@@ -592,7 +592,6 @@ io.on('connection', (socket) => {
     if (ctx.error) return typeof ack === 'function' && ack({ ok: false, error: ctx.error });
     const { room, player } = ctx;
 
-    const sides = [4, 6, 8, 10, 12, 20].includes(Number(payload.sides)) ? Number(payload.sides) : 20;
     const stat = G.STAT_IDS.includes(String(payload.stat || '').toUpperCase())
       ? String(payload.stat).toUpperCase()
       : null;
@@ -601,7 +600,7 @@ io.on('connection', (socket) => {
       : null;
     const label = G.cleanText(payload.label, 70);
 
-    const value = G.rollDie(sides);
+    const { count, sides, rolls, value, crit, fumble } = G.roll2d10();
     let boonBonus = 0;
     if (stat && player.boon > 0) {
       boonBonus = 2;
@@ -610,8 +609,6 @@ io.on('connection', (socket) => {
     }
     const mod = (stat ? G.modifier(player.stats[stat]) : 0) + boonBonus;
     const total = value + mod;
-    const crit = sides === 20 && value === 20;
-    const fumble = sides === 20 && value === 1;
     const success = dc != null ? crit || (!fumble && total >= dc) : null;
 
     touchPlayer(player);
@@ -622,7 +619,9 @@ io.on('connection', (socket) => {
       playerId: player.id,
       playerName: player.name,
       classIcon: G.CLASS_MAP[player.classId].icon,
+      count,
       sides,
+      rolls,
       value,
       mod,
       stat,
@@ -638,23 +637,7 @@ io.on('connection', (socket) => {
     touch(room);
     io.to(room.code).emit('dice:event', e);
     broadcast(room);
-    const allChecksDone = room.checks.length > 0 && room.checks.every((c) => Boolean(c.resolved));
-    const autoTriggered = allChecksDone ? scheduleAutoGm(room, AUTO_GM_CHECK_MS) : false;
-    if (typeof ack === 'function') ack({ ok: true, autoTriggered });
-  });
-
-  socket.on('room:autoGm', (payload = {}, ack) => {
-    const ctx = context(socket);
-    if (ctx.error) return typeof ack === 'function' && ack({ ok: false, error: ctx.error });
-    const { room, player } = ctx;
-    const enabled = Boolean(payload.enabled);
-    room.autoGm = enabled;
-    if (!enabled) cancelAutoGm(room.code);
-    touchPlayer(player);
-    touch(room);
-    broadcast(room);
-    toast(room, enabled ? '자동 진행 켜짐 — 전원 행동 제출 또는 판정 완료 시 AI GM이 바로 진행합니다.' : '자동 진행 꺼짐 — AI GM 진행 버튼을 직접 눌러 진행합니다.', 'ok');
-    if (typeof ack === 'function') ack({ ok: true, autoGm: enabled });
+    if (typeof ack === 'function') ack({ ok: true });
   });
 
   socket.on('check:roll', (payload = {}, ack) => {
@@ -668,7 +651,7 @@ io.on('connection', (socket) => {
     touchPlayer(player);
     player.metrics = player.metrics || { rolls: 0, crits: 0, actions: 0 };
     player.metrics.rolls += 1;
-    const value = G.rollDie(20);
+    const { count, sides, rolls, value, crit, fumble } = G.roll2d10();
     let boonBonus = 0;
     if (player.boon > 0) {
       boonBonus = 2;
@@ -676,14 +659,15 @@ io.on('connection', (socket) => {
     }
     const mod = G.modifier(player.stats[check.stat]) + boonBonus;
     const total = value + mod;
-    const crit = value === 20;
-    const fumble = value === 1;
     if (crit) player.metrics.crits += 1;
     const success = crit || (!fumble && total >= check.dc);
 
     check.resolved = {
       playerId: player.id,
       playerName: player.name,
+      count,
+      sides,
+      rolls,
       value,
       mod,
       total,
@@ -697,7 +681,9 @@ io.on('connection', (socket) => {
       playerId: player.id,
       playerName: player.name,
       classIcon: G.CLASS_MAP[player.classId].icon,
-      sides: 20,
+      count,
+      sides,
+      rolls,
       value,
       mod,
       stat: check.stat,
@@ -713,7 +699,7 @@ io.on('connection', (socket) => {
     room.log.push(e);
     room.log.push(
       G.systemEntry(
-        `판정 — ${player.name} ${check.stat} DC ${check.dc} → ${total} ${success ? '성공' : '실패'}${crit ? ' (크리티컬)' : fumble ? ' (대실패)' : ''}${boonBonus ? ' · 합류 보정 +2' : ''}`,
+        `판정 — ${player.name} ${check.stat} DC ${check.dc} → 2d10(${rolls[0]}+${rolls[1]})${mod ? G.fmtMod(mod) : ''} = ${total} ${success ? '성공' : '실패'}${crit ? ' (크리티컬)' : fumble ? ' (대실패)' : ''}${boonBonus ? ' · 합류 보정 +2' : ''}`,
         success ? 'success' : 'fail'
       )
     );

@@ -532,6 +532,23 @@ textarea { resize: vertical; line-height: 1.6; }
   font-size: 10.5px; color: var(--ink-faint); margin-top: auto; padding-top: 4px;
 }
 
+/* 능력치 접이식 박스 */
+.stats-box {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--well);
+}
+.stats-box summary {
+  list-style: none; cursor: pointer;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 14px;
+  font-size: 13px; font-weight: 600; color: var(--ink-dim);
+}
+.stats-box summary::-webkit-details-marker { display: none; }
+.stats-box summary em { color: var(--ink-faint); font-weight: 400; font-size: 12px; }
+.stats-box summary:hover { color: var(--ink); background: var(--panel-2); }
+.stats-box-body { padding: 2px 14px 14px; }
+
 /* 능력치 */
 .stats-editor { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat-row {
@@ -1091,9 +1108,10 @@ textarea { resize: vertical; line-height: 1.6; }
 }
 .sug:hover { color: var(--ink); border-color: var(--line-hi); background: var(--hover); }
 
-/* ── 주사위 패널 ── */
+/* ── 주사위 패널 (2d10 고정) ── */
 .panel-dice { overflow-y: auto; }
 .dice-tray { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 8px 10px 0; }
+.dice-tray.is-2d10 { display: block; padding: 10px 10px 0; }
 .die-btn {
   background: var(--well);
   border: 1px solid var(--line);
@@ -1103,14 +1121,39 @@ textarea { resize: vertical; line-height: 1.6; }
   display: flex; flex-direction: column; align-items: center; gap: 2px;
   transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
 }
+.die-btn.die-2d10 {
+  width: 100%;
+  flex-direction: row;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-color: var(--line-hi);
+  background: var(--panel-2);
+}
+.die-pair {
+  display: inline-flex; align-items: center; gap: 5px;
+  flex: 0 0 auto;
+}
+.die-plus {
+  font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--blood-hi);
+}
+.die-2d10-copy {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 1px;
+}
+.die-2d10-copy strong {
+  font-size: 14px; font-weight: 700; color: var(--ink);
+}
+.die-2d10-copy em {
+  font-size: 11px; color: var(--ink-faint); font-weight: 400;
+}
 .die-btn:hover { border-color: var(--blood-hi); background: var(--blood-bg); transform: translateY(-1px); }
 .die-btn:active { transform: translateY(1px); }
 .die-shape {
   font-family: var(--mono); font-size: 12px; color: var(--ink);
-  width: 28px; height: 28px; display: grid; place-items: center;
+  width: 32px; height: 32px; display: grid; place-items: center;
   border: 1px solid var(--line);
   border-radius: var(--r-xs);
-  background: var(--panel-2);
+  background: var(--well);
 }
 .die-btn em { font-size: 10.5px; color: var(--ink-dim); font-weight: 500; }
 
@@ -1250,7 +1293,16 @@ textarea { resize: vertical; line-height: 1.6; }
 
 .dp-who { font-size: 13px; color: var(--ink-dim); margin-bottom: 12px; }
 .dp-who b { color: var(--ink); font-weight: 700; }
+.dp-dice-pair {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin: 0 auto 12px;
+}
+.dp-plus {
+  font-family: var(--mono); font-size: 24px; font-weight: 700; color: var(--blood-hi);
+}
 .dp-die { width: 112px; height: 112px; margin: 0 auto 12px; display: grid; place-items: center; position: relative; }
+.dp-die.dp-die-sm { width: 92px; height: 92px; margin: 0; }
+.dp-die.dp-die-sm .dp-num { font-size: 36px; }
 .dp-die svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .dp-die .outline { fill: var(--die-fill); stroke: var(--die-stroke); stroke-width: 1.6; }
 .dp-num {
@@ -1706,7 +1758,10 @@ body[data-mood="otherworld"] .panel-case { border-color: var(--blood); box-shado
   .scene-banner { padding: 8px 12px; }
   .panel-head { padding: 9px 12px; }
   .dice-tray { grid-template-columns: repeat(6, 1fr); gap: 5px; padding: 8px 10px 0; }
+  .dice-tray.is-2d10 { display: block; padding: 8px 10px 0; }
   .die-btn { padding: 6px 2px; }
+  .die-btn.die-2d10 { padding: 9px 10px; }
+  .die-btn.die-2d10 em { display: block; }
   .die-shape { width: 30px; height: 30px; font-size: 11.5px; }
   .die-btn em { display: none; }
   .dice-mod { padding: 8px 10px 6px; }

@@ -128,14 +128,23 @@ function titleCaseId() {
 
 // ────────────────────────────── 캐릭터 ──────────────────────────────
 
+const DEFAULT_FREE_STATS = { STR: 12, DEX: 12, CON: 12, INT: 12, WIS: 12, CHA: 12 };
+
+function pickSpriteClassId(seed) {
+  const s = String(seed || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return CLASSES[h % CLASSES.length].id;
+}
+
 function defaultStats(classId) {
-  const cls = CLASS_MAP[classId] || CLASSES[0];
-  return { ...cls.stats };
+  if (classId && CLASS_MAP[classId]) return { ...CLASS_MAP[classId].stats };
+  return { ...DEFAULT_FREE_STATS };
 }
 
 function maxHpFor(classId, conScore) {
-  const cls = CLASS_MAP[classId] || CLASSES[0];
-  return Math.max(4, 8 + cls.hpBonus + modifier(conScore) * 2);
+  const hpBonus = classId && CLASS_MAP[classId] ? CLASS_MAP[classId].hpBonus : 3;
+  return Math.max(4, 8 + hpBonus + modifier(conScore) * 2);
 }
 
 function maxSanFor(wisScore) {
@@ -143,16 +152,19 @@ function maxSanFor(wisScore) {
 }
 
 function buildCharacter(input = {}) {
-  const classId = CLASS_MAP[input.classId] ? input.classId : CLASSES[0].id;
-  const cls = CLASS_MAP[classId];
-  const name = cleanText(input.name, 14) || '이름 없는 조사자';
-  const customClass = cleanText(input.customClass, 16);
+  const name = cleanText(input.name, 14) || '이름 없는 참가자';
+  const rawCustom = cleanText(input.customClass || input.job || input.className || '', 18);
+  const hasPreset = Boolean(input.classId && CLASS_MAP[input.classId]);
+  const classId = hasPreset ? input.classId : pickSpriteClassId(`${name}:${rawCustom}`);
+  const baseStats = hasPreset && !rawCustom ? CLASS_MAP[classId].stats : DEFAULT_FREE_STATS;
+  const customClass = rawCustom || (hasPreset ? '' : '자유 여행자');
   const stats = {};
   for (const id of STAT_IDS) {
-    stats[id] = clampInt(input.stats && input.stats[id], 3, 20, cls.stats[id]);
+    stats[id] = clampInt(input.stats && input.stats[id], 3, 20, baseStats[id]);
   }
-  const specialty = cleanText(input.specialty, 90) || cls.specialty;
-  const hpMax = maxHpFor(classId, stats.CON);
+  const rawSpec = cleanText(input.specialty, 90);
+  const specialty = rawSpec || (hasPreset && !rawCustom ? CLASS_MAP[classId].specialty : '');
+  const hpMax = maxHpFor(hasPreset && !rawCustom ? classId : null, stats.CON);
   const sanMax = maxSanFor(stats.WIS);
   return {
     name,
@@ -266,6 +278,20 @@ function findPlayer(room, id) {
 
 function rollDie(sides) {
   return 1 + crypto.randomInt(0, sides);
+}
+
+/** 고정 판정 주사위: 2d10 (10면체 2개 합 2~20, 10+10 대성공, 1+1 대실패) */
+function roll2d10() {
+  const d1 = rollDie(10);
+  const d2 = rollDie(10);
+  return {
+    count: 2,
+    sides: 10,
+    rolls: [d1, d2],
+    value: d1 + d2,
+    crit: d1 === 10 && d2 === 10,
+    fumble: d1 === 1 && d2 === 1,
+  };
 }
 
 // ────────────────────────────── 로그 항목 ──────────────────────────────
@@ -417,7 +443,7 @@ function buildSystemPrompt(room) {
     ...toneLines,
     '플레이어의 행동과 대사를 대신 결정하지 않는다. 세계와 NPC의 반응만 서술한다. 이미 선언한 행동을 다시 시키지 말고 그 결과를 서술한다.',
     '선택에는 흥미로운 결과와 대가가 따른다. 한 장면에 한 번은 “방향을 틀거나 물러설 수 있는 선택지”를 남겨 둔다.',
-    '불확실한 행동에만 판정을 요구한다. 한 장면에 최대 2개. 능력치는 STR/DEX/CON/INT/WIS/CHA 중 하나, DC는 8~20.',
+    '판정 주사위는 항상 2d10 (10면체 주사위 2개 합 2~20 + 능력치 수정치, 10+10=대성공, 1+1=대실패)이다. 불확실한 행동에만 판정을 요구하며, 한 장면에 최대 2개. 능력치는 STR/DEX/CON/INT/WIS/CHA 중 하나, DC는 8~20.',
     '상태이상은 “출혈, 공포, 중독, 저주, 탈진, 혼란, 정신붕괴” 같은 짧은 한국어 명사, 최대 3개.',
     '플레이어가 단서나 핵심 정보를 실제로 확보했을 때만 clues에 짧은 문장으로 넣는다(추측·복선은 넣지 않는다). 같은 단서를 반복하지 않는다.',
     '장기 기억 관리(storyMemory): 매 턴 현재까지의 세계관(world), 핵심 줄거리 요약(summary, 2~4문장), 주요 등장 NPC(npcs), 진행 중인 목표·복선(threads)을 최신 상태로 갱신해 앞뒤 모순과 설정 붕괴를 막는다.',
@@ -455,7 +481,10 @@ function condenseLog(entries) {
       if (e.type === 'dice') {
         const modTxt = e.stat ? ` ${fmtMod(e.mod)}` : '';
         const dcTxt = e.dc != null ? ` vs DC ${e.dc} → ${e.success ? '성공' : '실패'}` : '';
-        return `[주사위] ${e.playerName}: d${e.sides}=${e.value}${modTxt}=${e.total}${dcTxt}${e.label ? ` (${e.label})` : ''}`;
+        const diceTxt = Array.isArray(e.rolls) && e.rolls.length === 2
+          ? `2d10(${e.rolls[0]}+${e.rolls[1]}=${e.value})`
+          : `d${e.sides}=${e.value}`;
+        return `[주사위] ${e.playerName}: ${diceTxt}${modTxt}=${e.total}${dcTxt}${e.label ? ` (${e.label})` : ''}`;
       }
       if (e.type === 'narration') return `[GM] ${e.text}`;
       if (e.type === 'system') return `[기록] ${e.text}`;
@@ -1058,6 +1087,7 @@ module.exports = {
   THEMES,
   CLASSES,
   CLASS_MAP,
+  DEFAULT_FREE_STATS,
   cleanText,
   cleanMultiline,
   clampInt,
@@ -1074,6 +1104,7 @@ module.exports = {
   addPlayer,
   findPlayer,
   rollDie,
+  roll2d10,
   entry,
   systemEntry,
   publicRoom,

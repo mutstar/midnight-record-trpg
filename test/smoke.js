@@ -530,8 +530,15 @@ async function main() {
     check('app.js 서빙', appJs.status === 200 && appJsText.includes('dice:event'));
     check('테마 전환 버튼 마크업 · 저장 로직 포함',
       homeHtml.includes('id="btn-theme-home"') && homeHtml.includes('id="btn-theme-room"') && appJsText.includes('midnight.theme'));
-    check('AI 전권 위임 · 자유 직업 · 스토리 노트 마크업 포함',
-      homeHtml.includes('data-theme="sandbox"') && homeHtml.includes('id="create-custom-class"') && homeHtml.includes('id="memory-box"') && homeHtml.includes('id="btn-auto-gm"'));
+    check('AI 전권 위임 · 자유 직업 · 스토리 노트 · 2d10 마크업 포함',
+      homeHtml.includes('data-theme="sandbox"') &&
+      homeHtml.includes('id="create-custom-class"') &&
+      homeHtml.includes('id="join-custom-class"') &&
+      homeHtml.includes('id="memory-box"') &&
+      homeHtml.includes('id="btn-auto-gm"') &&
+      homeHtml.includes('id="btn-roll-2d10"'));
+    check('로비 고정 직업 프리셋 UI 제거(자유 입력 전용)',
+      !homeHtml.includes('id="class-grid"') && !homeHtml.includes('id="join-class"'));
 
     const roomPage = await fetch(`${BASE}/room/123456`);
     const roomHtml = await roomPage.text();
@@ -586,25 +593,34 @@ async function main() {
     check('토큰 재접속', aState.ok === true);
     check('비밀 토큰은 상태에 없음', !JSON.stringify(aState.state).includes(created.token));
 
-    console.log('\n[3] 주사위 · 브로드캐스트');
+    console.log('\n[3] 주사위(2d10 고정) · 브로드캐스트');
     const diceOnA = once(a, 'dice:event', (e) => e.playerName === '테스터B');
     const diceOnB = once(b, 'dice:event');
-    const rollRes = await ack(b, 'dice:roll', { sides: 20, stat: 'DEX', dc: 13, label: '젖은 계단을 뛰어 내려간다' });
-    check('d20 굴림 ack', rollRes.ok === true, JSON.stringify(rollRes));
+    const rollRes = await ack(b, 'dice:roll', { stat: 'DEX', dc: 13, label: '젖은 계단을 뛰어 내려간다' });
+    check('2d10 굴림 ack', rollRes.ok === true, JSON.stringify(rollRes));
     const evA = await diceOnA;
     const evB = await diceOnB;
-    check('굴린 사람 이벤트 수신', evB.value >= 1 && evB.value <= 20, `value=${evB.value}`);
+    check('2d10 두 개 눈금(각 1~10)과 합계(2~20) 반환',
+      evB.count === 2 && evB.sides === 10 && Array.isArray(evB.rolls) && evB.rolls.length === 2 &&
+      evB.rolls.every((n) => n >= 1 && n <= 10) && evB.value === evB.rolls[0] + evB.rolls[1],
+      JSON.stringify({ count: evB.count, sides: evB.sides, rolls: evB.rolls, value: evB.value }));
     check('능력치 보정 합산', evB.total === evB.value + evB.mod, `${evB.value}+${evB.mod}=${evB.total}`);
-    check('모든 참가자에게 브로드캐스트', evA.value === evB.value && evA.sides === 20);
+    check('모든 참가자에게 브로드캐스트', evA.value === evB.value && evA.count === 2 && evA.sides === 10);
     check('DC 판정 결과 계산', typeof evB.success === 'boolean');
 
-    const allDice = [4, 6, 8, 10, 12];
-    for (const sides of allDice) {
-      const wait = once(a, 'dice:event', (e) => e.sides === sides);
-      const r = await ack(a, 'dice:roll', { sides });
-      const e = await wait;
-      check(`d${sides} 굴림`, r.ok === true && e.value >= 1 && e.value <= sides, `value=${e.value}`);
-    }
+    // 다른 면 수를 보내도 항상 2d10으로 고정되는지 검증
+    const fixedWait = once(a, 'dice:event', (e) => e.playerName === '테스터A');
+    const fixedRes = await ack(a, 'dice:roll', { sides: 6 });
+    const fixedEv = await fixedWait;
+    check('임의 sides 요청도 2d10으로 고정', fixedRes.ok === true && fixedEv.count === 2 && fixedEv.sides === 10 && fixedEv.rolls.length === 2,
+      JSON.stringify({ count: fixedEv.count, sides: fixedEv.sides, rolls: fixedEv.rolls }));
+
+    // 프리셋 없이 자유 이름/직업만으로 캐릭터 생성 시 균형 기본치·오컬트 특기 미오염 검증
+    const freeChar = G.buildCharacter({ name: '나비', customClass: '동네 고양이' });
+    const freeStatSum = Object.values(freeChar.stats).reduce((x, y) => x + y, 0);
+    check('자유 직업 캐릭터 생성(균형 능력치 · 빈 기본 특기)',
+      freeChar.customClass === '동네 고양이' && freeStatSum === 72 && freeChar.specialty === '',
+      JSON.stringify({ customClass: freeChar.customClass, freeStatSum, specialty: freeChar.specialty }));
 
     console.log('\n[4] 행동 기록 · 키 없는 오프닝');
     const pend = once(a, 'room:state', (s) => s.pendingCount >= 1);

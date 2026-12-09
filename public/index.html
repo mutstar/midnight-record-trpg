@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-09-7" />
+<link rel="stylesheet" href="/style.css?v=2026-12-09-8" />
 </head>
 <body data-view="home">
 
@@ -45,7 +45,7 @@
     </div>
     <p class="eyebrow">CASE FILE ARCHIVE · 실시간 멀티플레이 · AI 게임마스터</p>
     <h1 class="logo">자정기록<span class="logo-en">MIDNIGHT&nbsp;RECORD</span></h1>
-    <p class="hero-sub">현대 한국 · 기이한 미스터리 · 코즈믹 오컬트.<br />d20 하나로 조사하고, 이성을 잃고, 파멸을 늦춘다. AI가 이어 쓰는 밤의 사건 파일.</p>
+    <p class="hero-sub">정해진 시나리오도, 고정 직업도 없다.<br />이름과 직업을 자유롭게 적고 2d10 주사위로 굴리는 실시간 AI TRPG.</p>
     <p class="server-note" id="server-note" hidden></p>
   </header>
 
@@ -94,29 +94,26 @@
           <input id="create-char-name" type="text" maxlength="14" placeholder="예: 서린" required />
         </label>
         <label class="field">
-          <span class="field-label">자유 직업명 <em>(선택 — 직접 입력)</em></span>
-          <input id="create-custom-class" type="text" maxlength="16" placeholder="예: 우주선 정비사, 편의점 알바, 방랑 마법사" />
+          <span class="field-label">직업 / 역할 <em>(자유 입력)</em></span>
+          <input id="create-custom-class" type="text" maxlength="18" placeholder="예: 편의점 야간 알바, 우주선 정비사, 마법사" required />
         </label>
       </div>
 
       <label class="field">
         <span class="field-label">고유 특기 <em>(선택)</em></span>
-        <input id="create-specialty" type="text" maxlength="90" placeholder="직업 프리셋을 고르거나 원하는 특기를 자유롭게 적어 주세요" />
+        <input id="create-specialty" type="text" maxlength="90" placeholder="예: 기계 수리, 눈치 빠름, 야식 요리 — 비워둬도 직업에 맞춰 AI가 자연스럽게 반영합니다" />
       </label>
 
-      <div class="field">
-        <span class="field-label">기본 능력치 프리셋 <em>(자유 직업명을 적으면 그 직업으로 표시됩니다)</em></span>
-        <div class="class-grid" id="class-grid" role="radiogroup" aria-label="직업"></div>
-      </div>
-
-      <div class="field">
-        <div class="field-label-row">
-          <span class="field-label">능력치 <em>합계 75 이하 · 각 3~20</em></span>
+      <details class="stats-box" id="stats-box">
+        <summary>
+          <span>능력치 세부 조정 <em>(선택 · 기본 균형형)</em></span>
           <span class="stat-total" id="stat-total">합계 72</span>
+        </summary>
+        <div class="stats-box-body">
+          <div class="stats-editor" id="stats-editor"></div>
+          <p class="hint-text">각 3~20 · 합계 75 이하. HP는 건강(CON), 이성(SAN)은 지혜(WIS)로 자동 계산됩니다.</p>
         </div>
-        <div class="stats-editor" id="stats-editor"></div>
-        <p class="hint-text">HP는 건강(CON), 이성(SAN)은 지혜(WIS)로 계산됩니다. 이성이 0이 되면 정신이 붕괴하고 파멸도가 오릅니다.</p>
-      </div>
+      </details>
 
       <details class="key-box" id="key-box">
         <summary>
@@ -145,16 +142,16 @@
       <div class="field-row">
         <label class="field">
           <span class="field-label">이름</span>
-          <input id="join-char-name" type="text" maxlength="14" placeholder="예: 도현" />
+          <input id="join-char-name" type="text" maxlength="14" placeholder="예: 도현" required />
         </label>
         <label class="field">
-          <span class="field-label">기본 능력치 프리셋</span>
-          <select id="join-class" class="select"></select>
+          <span class="field-label">직업 / 역할 <em>(자유 입력)</em></span>
+          <input id="join-custom-class" type="text" maxlength="18" placeholder="예: 우주선 정비사, 동네 고양이, 요리사" required />
         </label>
       </div>
       <label class="field">
-        <span class="field-label">자유 직업명 <em>(선택 — 비우면 프리셋 직업 사용)</em></span>
-        <input id="join-custom-class" type="text" maxlength="16" placeholder="예: 우주선 정비사, 편의점 알바, 은퇴한 기사" />
+        <span class="field-label">고유 특기 <em>(선택)</em></span>
+        <input id="join-specialty" type="text" maxlength="90" placeholder="예: 빠른 발, 말빨, 해킹 — 비워둬도 OK" />
       </label>
       <button class="btn btn-primary btn-lg" type="submit" id="btn-join">합류하기</button>
       <p class="form-error" id="join-error" role="alert"></p>
@@ -302,15 +299,13 @@
       <section class="panel panel-dice" data-panel="dice" aria-label="주사위">
         <div class="panel-head">
           <h3>DICE · 판정</h3>
-          <span class="count">d20</span>
+          <span class="count">2d10</span>
         </div>
-        <div class="dice-tray" id="dice-tray">
-          <button class="die-btn" data-sides="20"><span class="die-shape d20">d20</span><em>20면체</em></button>
-          <button class="die-btn" data-sides="12"><span class="die-shape d12">d12</span><em>12면체</em></button>
-          <button class="die-btn" data-sides="10"><span class="die-shape d10">d10</span><em>10면체</em></button>
-          <button class="die-btn" data-sides="8"><span class="die-shape d8">d8</span><em>8면체</em></button>
-          <button class="die-btn" data-sides="6"><span class="die-shape d6">d6</span><em>6면체</em></button>
-          <button class="die-btn" data-sides="4"><span class="die-shape d4">d4</span><em>4면체</em></button>
+        <div class="dice-tray is-2d10" id="dice-tray">
+          <button class="die-btn die-2d10" id="btn-roll-2d10" type="button">
+            <span class="die-pair"><span class="die-shape d10">d10</span><span class="die-plus">+</span><span class="die-shape d10">d10</span></span>
+            <span class="die-2d10-copy"><strong>2d10 굴리기</strong><em>10면체 × 2 · 합 2~20</em></span>
+          </button>
         </div>
 
         <div class="dice-mod">
@@ -325,7 +320,7 @@
             <input id="dice-dc" type="number" min="2" max="30" placeholder="13" inputmode="numeric" />
           </label>
         </div>
-        <button class="btn btn-ghost btn-block" id="btn-stat-roll">능력치 보정 d20 굴리기</button>
+        <button class="btn btn-ghost btn-block" id="btn-stat-roll">능력치 보정 2d10 굴리기</button>
 
         <div class="panel-sub">
           <h4>GM 판정 요구</h4>
@@ -379,6 +374,6 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=2026-12-09-7"></script>
+<script src="/app.js?v=2026-12-09-8"></script>
 </body>
 </html>
