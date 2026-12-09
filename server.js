@@ -522,7 +522,14 @@ io.on('connection', (socket) => {
     touchPlayer(player);
     player.zone = zone.id;
     zone.visited = true;
-    room.log.push(G.systemEntry(`${player.name} 이(가) ${zone.name} (으)로 이동했다.`, 'move'));
+    const koLast = (s) => {
+      const ch = String(s || '').trim().slice(-1).charCodeAt(0);
+      return ch >= 0xac00 && ch <= 0xd7a3 ? (ch - 0xac00) % 28 : 0;
+    };
+    const subj = koLast(player.name) ? '이' : '가';
+    const destEnd = koLast(zone.name);
+    const dir = destEnd === 0 || destEnd === 8 ? '로' : '으로';
+    room.log.push(G.systemEntry(`${player.name}${subj} ${zone.name}${dir} 이동했다.`, 'move'));
     touch(room);
     broadcast(room);
     if (typeof ack === 'function') ack({ ok: true });

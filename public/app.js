@@ -148,6 +148,22 @@
     };
   })();
 
+  // ───────────────────────── 공용 1.5px 라인 SVG 아이콘 (이모지 아이콘 금지) ─────────────────────────
+
+  const UI_ICONS = {
+    soundOn: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2h2.6L8.8 3.2v9.6L5.1 9.8H2.5z"/><path d="M11.3 5.5a3.5 3.5 0 0 1 0 5"/><path d="M13 3.8a6 6 0 0 1 0 8.4"/></svg>',
+    soundOff: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2h2.6L8.8 3.2v9.6L5.1 9.8H2.5z"/><path d="M11 6l3.5 4M14.5 6L11 10"/></svg>',
+    bolt: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2L3.5 9h4.2L7 14l5.5-7H8.3L9 2z"/></svg>',
+    dice: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="8,1.5 14,5 14,11 8,14.5 2,11 2,5"/><path d="M8 1.5V8m6-3L8 8m6 3L8 8m0 6.5V8M2 11l6-3M2 5l6 3"/></svg>',
+    sword: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 2.5L6 10M11 2.5h2.5V5M4.5 8.5l3 3M2.5 13.5l2.5-2.5"/></svg>',
+    search: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="M10.4 10.4L13.8 13.8"/></svg>',
+    wind: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h8.5a2 2 0 1 0-1.8-2.8M2 9.5h11a1.8 1.8 0 1 1-1.6 2.6M2 12.5h5.5"/></svg>',
+    spark: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2l1.4 4.1L13.5 7.5 9.4 8.9 8 13l-1.4-4.1L2.5 7.5l4.1-1.4L8 2z"/></svg>',
+    chat: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h11v7.5H6.5L3.5 13.5V11h-1z"/></svg>',
+    play: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5l7.5 4.5L5 12.5z"/></svg>',
+    skip: '<svg class="ui-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 4l5 4-5 4V4zM12 4v8"/></svg>',
+  };
+
   // ───────────────────────── 화면 · 텍스트 RPG 이펙트 엔진 ─────────────────────────
 
   const FX_KEY = 'midnight.fx';
@@ -167,32 +183,32 @@
     const ACTION_RULES = [
       {
         type: 'combat',
-        badge: '⚔️ 공격',
-        icon: '⚔️',
+        label: '공격',
+        icon: 'sword',
         re: /(공격|베어|벤다|찌르|찔러|때리|때려|내려치|내려쳐|후려|쏘아|쏜다|사격|발사|던지|던져|부수|부순|박살|짓눌|타격|강타|칼|검|도끼|총|주먹|펀치|발차기|싸우|싸운|막아|방어|반격|처치|베기|격투|때린)/,
       },
       {
         type: 'arcane',
-        badge: '✦ 스킬',
-        icon: '✦',
+        label: '스킬',
+        icon: 'spark',
         re: /(마법|주문|영창|시전|부적|퇴마|기도|치유|회복|치료|응급|화염|불꽃|번개|얼음|차원|소환|봉인|각성|스킬|결계|에너지|주술|정화|빛을|폭발)/,
       },
       {
         type: 'dash',
-        badge: '💨 기동',
-        icon: '💨',
+        label: '기동',
+        icon: 'wind',
         re: /(피하|피해|회피|뛰어|뛴다|달려|달린|도망|도주|구르|굴러|점프|숨어|숨는|은신|빠져나|탈출|돌진|이동|다가가|물러나|물러서|기어|올라가|내려가)/,
       },
       {
         type: 'investigate',
-        badge: '🔍 조사',
-        icon: '🔍',
+        label: '조사',
+        icon: 'search',
         re: /(조사|살피|살펴|관찰|확인|찾아|찾는|뒤지|뒤져|분석|추리|단서|열어|비추|비춰|손전등|카메라|촬영|사진|읽어|읽는|들어|엿듣|스캔|해킹|수색|검사|만져|살핀)/,
       },
       {
         type: 'social',
-        badge: '💬 대사',
-        icon: '💬',
+        label: '대사',
+        icon: 'chat',
         re: /(말하|말해|외치|외쳐|소리치|소리쳐|설득|협박|질문|물어|전화|스피커폰|부르|불러|속삭|농담|부탁|협상|거래|대화|인사|달래|경고|외친)/,
       },
     ];
@@ -200,9 +216,9 @@
     function classifyAction(text) {
       const s = String(text || '');
       for (const r of ACTION_RULES) {
-        if (r.re.test(s)) return { type: r.type, badge: r.badge, icon: r.icon };
+        if (r.re.test(s)) return { type: r.type, label: r.label, badgeHtml: `${UI_ICONS[r.icon]}<span>${r.label}</span>` };
       }
-      return { type: 'default', badge: '▶ 행동', icon: '▶' };
+      return { type: 'default', label: '행동', badgeHtml: `${UI_ICONS.play}<span>행동</span>` };
     }
 
     function spawn(el, ttl) {
@@ -249,25 +265,25 @@
         slash.className = 'fx-slash';
         spawn(slash, 460);
         pulseTarget('.panel-action', 'fx-shake-soft', 340);
-        floatPop(`⚔️ ${entry.playerName} · 공격`, 'combat');
+        floatPop(`${entry.playerName} 공격`, 'combat');
       } else if (kind.type === 'investigate') {
         Sound.scan();
         const beam = document.createElement('div');
         beam.className = 'fx-scan-beam';
         spawn(beam, 620);
-        floatPop(`🔍 ${entry.playerName} · 조사`, 'investigate');
+        floatPop(`${entry.playerName} 조사`, 'investigate');
       } else if (kind.type === 'dash') {
         Sound.dash();
         const lines = document.createElement('div');
         lines.className = 'fx-speed-lines';
         spawn(lines, 440);
-        floatPop(`💨 ${entry.playerName} · 기동`, 'dash');
+        floatPop(`${entry.playerName} 기동`, 'dash');
       } else if (kind.type === 'arcane') {
         Sound.arcane();
         const ring = document.createElement('div');
         ring.className = 'fx-arcane-ring';
         spawn(ring, 700);
-        floatPop(`✦ ${entry.playerName} · 스킬`, 'arcane');
+        floatPop(`${entry.playerName} 스킬`, 'arcane');
       } else if (kind.type === 'social') {
         const wave = document.createElement('div');
         wave.className = 'fx-social-wave';
@@ -302,7 +318,7 @@
             dy += 34;
           }
         }
-        if (k === 'down' && dy === 0) floatPop('⚠ 위기 상태!', 'dmg');
+        if (k === 'down' && dy === 0) floatPop('위기 상태', 'dmg');
       } else if (k === 'heal' || k === 'boon') {
         Sound.heal();
         flash('fx-flash-heal', 540);
@@ -310,16 +326,16 @@
         const sanM = txt.match(/SAN\s*(\d+)\s*→\s*(\d+)/);
         if (hpM && Number(hpM[2]) > Number(hpM[1])) floatPop(`+${Number(hpM[2]) - Number(hpM[1])} HP`, 'heal');
         else if (sanM && Number(sanM[2]) > Number(sanM[1])) floatPop(`+${Number(sanM[2]) - Number(sanM[1])} SAN`, 'heal');
-        else if (k === 'boon') floatPop('✦ 합류 보정 +2', 'heal');
+        else if (k === 'boon') floatPop('합류 보정 +2', 'heal');
       } else if (k === 'clue') {
         Sound.scan();
         flash('fx-flash-clue', 580);
-        floatPop('◆ 단서 확보', 'clue');
+        floatPop('단서 확보', 'clue');
       } else if (k === 'doom') {
         flash('fx-flash-doom', 640);
         pulseTarget('.doom-box', 'fx-shake-soft', 380);
         const dm = txt.match(/파멸도\s*(\d+)%\s*→\s*(\d+)%/);
-        if (dm && Number(dm[2]) > Number(dm[1])) floatPop(`▲ DOOM +${Number(dm[2]) - Number(dm[1])}%`, 'doom');
+        if (dm && Number(dm[2]) > Number(dm[1])) floatPop(`위기 +${Number(dm[2]) - Number(dm[1])}%`, 'doom');
       } else if (k === 'move') {
         Sound.step();
       }
@@ -987,7 +1003,7 @@
     $('#room-phase').textContent = room.phase === 'playing' ? `장면 ${room.turn}` : '대기 중';
     $('#party-count').textContent = `${room.players.length}/${room.maxPlayers}`;
     const caseCount = $('#case-count');
-    if (caseCount) caseCount.textContent = `SCENE ${room.turn}`;
+    if (caseCount) caseCount.textContent = `장면 ${room.turn}`;
 
     const startBtn = $('#btn-start');
     startBtn.hidden = room.phase === 'playing';
@@ -1000,8 +1016,11 @@
       if (sumEl) sumEl.textContent = room.scene.summary || '';
       const loc = $('#scene-loc');
       if (loc) {
-        loc.textContent = room.scene.location || '';
-        loc.hidden = !room.scene.location;
+        const meNow = (room.players || []).find((p) => p.id === state.me.playerId);
+        const myZ = meNow ? (room.zones || []).find((z) => z.id === meNow.zone) : null;
+        const locName = room.scene.location || (myZ ? myZ.name : '');
+        loc.textContent = locName;
+        loc.hidden = !locName;
       }
     } else {
       scene.hidden = true;
@@ -1067,7 +1086,7 @@
             <div class="pc-head">
               <span class="pc-icon">${spriteSvg(p.classId)}</span>
               <div style="min-width:0;flex:1">
-                <div class="pc-name">${esc(p.name)}${p.isHost ? '<span class="crown" title="방장">◆</span>' : ''}${p.connected ? '' : '<span class="pc-cls">OFF</span>'}${p.afk ? '<span class="afk-tag">💤 AFK</span>' : ''}</div>
+                <div class="pc-name">${esc(p.name)}${p.isHost ? '<span class="host-tag" title="방장">방장</span>' : ''}${p.connected ? '' : '<span class="pc-cls">오프라인</span>'}${p.afk ? '<span class="afk-tag">자리비움</span>' : ''}</div>
                 <div class="pc-sub">${esc(p.className)}</div>
               </div>
             </div>
@@ -1223,12 +1242,12 @@
           const showReason = Boolean(reason && reason !== title);
           return `<button class="ac-btn${isMineTarget ? ' is-mine' : ''}" data-check="${c.id}" type="button">
             <span class="ac-btn-top">
-              <span class="ac-title">🎲 ${esc(title)}</span>
-              ${target ? `<span class="ac-target${isMineTarget ? ' me' : ''}">${isMineTarget ? '내 차례 · ' : '대상 · '}${esc(target.name)}</span>` : ''}
-              <span class="ac-cta">2d10 굴리기 →</span>
+              <span class="ac-title">${UI_ICONS.dice}<span>${esc(title)}</span></span>
+              ${target ? `<span class="ac-target${isMineTarget ? ' me' : ''}">${isMineTarget ? '내 차례, ' : '대상: '}${esc(target.name)}</span>` : ''}
+              <span class="ac-cta">2d10 굴리기</span>
             </span>
             <span class="ac-btn-meta">
-              <span class="ac-stat-pill">${esc(statName)}(${esc(c.stat)})${esc(modTxt)} · 목표(DC) ${c.dc} 이상 성공</span>
+              <span class="ac-stat-pill">${esc(statName)}(${esc(c.stat)})${esc(modTxt)} / 목표(DC) ${c.dc} 이상 성공</span>
               ${showReason ? `<span class="ac-reason">${esc(reason)}</span>` : ''}
             </span>
           </button>`;
@@ -1306,7 +1325,7 @@
                   : '';
         const statusTitle = { safe: '정상', clue: '단서', danger: '위험', corrupted: '오염' }[z.state] || '정상';
         return `<button class="map-cell dnf-room ${esc(z.state)}${isCurrent ? ' current' : ''}${isVisited ? ' visited' : ''}${isArrived ? ' just-arrived' : ''}" style="${posStyle}" type="button" data-zone="${z.id}" title="${esc(z.name)} (${statusTitle})${z.note ? ` — ${esc(z.note)}` : ''} · 클릭해 이동">
-          ${isCurrent ? '<span class="mc-now" aria-hidden="true">NOW</span>' : ''}
+          ${isCurrent ? '<span class="mc-now" aria-hidden="true">현재</span>' : ''}
           ${mark ? `<span class="mc-mark">${mark}</span>` : ''}
           <span class="mc-name">${esc(z.name)}</span>
           ${large && z.note ? `<span class="mc-note">${esc(z.note)}</span>` : ''}
@@ -1359,7 +1378,7 @@
     const phaseEl = $('#map-phase');
     const phase = room.worldPhase || 'normal';
     if (phaseEl) {
-      phaseEl.textContent = phase === 'otherworld' ? 'OTHERWORLD' : phase === 'eerie' ? 'EERIE' : 'NORMAL';
+      phaseEl.textContent = phase === 'otherworld' ? '이면세계' : phase === 'eerie' ? '기이' : '현실';
       phaseEl.className = `map-phase ${phase}`;
     }
     document.body.dataset.world = phase;
@@ -1404,7 +1423,7 @@
       })
       .join('');
     openModal(
-      'DUNGEON MAP · 전체 구역 지도',
+      '전체 던전 지도',
       `<div class="dnf-map-stage is-large">
         <div class="map-grid dnf-grid is-large" id="modal-map-grid" style="--map-cols:${built.cols};--map-rows:${built.rows}">${built.html}</div>
       </div>
@@ -1432,12 +1451,11 @@
     if (e.type === 'action') {
       const fxKind = FX.classifyAction(e.text);
       return `<div class="entry action fx-kind-${fxKind.type}${e.kind === 'say' ? ' say' : ''}${isFresh ? ' fx-enter' : ''}">
-        <span class="a-icon">${e.classIcon || '•'}</span>
         <div class="a-body">
           <div class="a-name">
             <span>${esc(e.playerName)}</span>
             <span class="a-cls">${esc(e.className || '')}</span>
-            <span class="a-fx-tag ${fxKind.type}">${fxKind.badge}</span>
+            <span class="a-fx-tag ${fxKind.type}">${fxKind.badgeHtml}</span>
           </div>
           <div class="a-text">${esc(e.text)}</div>
         </div>
@@ -1549,7 +1567,7 @@
       html = `<div class="log-empty small">
         <b>아직 제출된 행동이 없습니다.</b>
         아래 입력창에 캐릭터의 행동·대사를 적고 Enter를 누르면 AI GM에게 전달됩니다.<br>
-        스토리와 무관한 잡담·작전 회의는 오른쪽 「PARTY CHAT」을 쓰세요.
+        스토리와 무관한 잡담이나 작전 회의는 오른쪽 「파티 잡담」을 쓰세요.
       </div>`;
     } else {
       html = past.map((e) => entryHtml(e, false)).join('');
@@ -1758,10 +1776,10 @@
     if (autoBtn) {
       autoBtn.classList.toggle('is-on', autoOn);
       autoBtn.setAttribute('aria-pressed', String(autoOn));
-      autoBtn.textContent = autoOn ? '⚡ 자동 진행 ON' : '자동 진행 OFF';
+      autoBtn.innerHTML = autoOn ? `${UI_ICONS.bolt}<span>자동 진행 켜짐</span>` : '<span>자동 진행 꺼짐</span>';
       autoBtn.title = autoOn
-        ? '켜짐 — 전원 행동 제출 또는 판정 완료 시 AI GM이 자동 진행 (클릭해 수동 전환)'
-        : '꺼짐 — AI GM 진행 버튼을 직접 눌러 진행 (클릭해 자동 전환)';
+        ? '전원 행동 제출 또는 판정 완료 시 AI GM이 자동 진행합니다 (클릭해 수동 전환)'
+        : 'AI GM 진행 버튼을 직접 눌러 진행합니다 (클릭해 자동 전환)';
     }
 
     const openChecks = (room.checks || []).filter((c) => !c.resolved);
@@ -1793,15 +1811,15 @@
         gm.textContent = '로비 대기 중 · 인원이 모이면 상단 「사건 시작」을 눌러 주세요';
       } else if (openChecks.length > 0) {
         gm.textContent = autoOn
-          ? '⚡ 자동 진행 ON · 위 판정 버튼으로 응수하거나, 아래에 다른 행동을 적어 Enter로 진행'
-          : '수동 모드 · 위 판정을 굴리거나 아래에 행동을 적은 뒤 「AI GM 진행」을 누르세요';
+          ? '자동 진행 켜짐 — 위 판정 버튼으로 응수하거나, 아래에 다른 행동을 적어 Enter로 진행'
+          : '수동 모드 — 위 판정을 굴리거나 아래에 행동을 적은 뒤 「AI GM 진행」을 누르세요';
       } else if (autoOn) {
         gm.textContent =
           (room.activeCount || 1) <= 1
-            ? '⚡ 자동 진행 ON · 행동·대사 입력 후 Enter 시 AI GM 즉시 진행'
-            : '⚡ 자동 진행 ON · 파티원 전원 제출 시 AI GM 자동 진행';
+            ? '자동 진행 켜짐 — 행동이나 대사를 입력해 Enter를 누르면 AI GM이 즉시 진행'
+            : '자동 진행 켜짐 — 파티원 전원 제출 시 AI GM이 자동으로 다음 장면을 진행';
       } else {
-        gm.textContent = '수동 모드 · 행동을 쌓고 「AI GM 진행」을 눌러 주세요';
+        gm.textContent = '수동 모드 — 행동을 쌓고 「AI GM 진행」을 눌러 주세요';
       }
       btn.disabled = false;
       btn.textContent = 'AI GM 진행';
@@ -1811,7 +1829,7 @@
     if (afkBtn) {
       const afkCount = room.players.filter((p) => p.afk && p.connected).length;
       afkBtn.hidden = afkCount === 0;
-      afkBtn.textContent = `⏭️ 자리비움 ${afkCount}명 제외`;
+      afkBtn.innerHTML = `${UI_ICONS.skip}<span>자리비움 ${afkCount}명 제외</span>`;
       afkBtn.disabled = room.gm.busy || room.phase === 'ended';
     }
 
@@ -2018,9 +2036,20 @@
   async function copyInvite() {
     if (!state.room) return;
     const url = `${location.origin}/room/${state.room.code}`;
+    const chip = $('#btn-copy-code');
+    const codeEl = $('#room-code');
     try {
       await navigator.clipboard.writeText(url);
-      toast('초대 링크를 복사했습니다.', 'ok');
+      if (chip && codeEl) {
+        chip.dataset.copied = '1';
+        codeEl.textContent = '링크 복사됨';
+        setTimeout(() => {
+          delete chip.dataset.copied;
+          if (state.room) codeEl.textContent = state.room.code;
+        }, 2000);
+      } else {
+        toast('초대 링크를 복사했습니다.', 'ok');
+      }
     } catch {
       window.prompt('아래 링크를 복사해 주세요', url);
     }
@@ -2737,7 +2766,7 @@
       /* ignore */
     }
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', next === 'light' ? '#f4f2ec' : '#111214');
+    if (meta) meta.setAttribute('content', next === 'light' ? '#eef0f3' : '#0f1217');
     document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
       const toLight = next === 'dark';
       btn.innerHTML = `${toLight ? ICON_SUN : ICON_MOON}<span class="theme-lbl">${toLight ? '일반' : '다크'}</span>`;
@@ -2770,7 +2799,8 @@
     const btn = $('#btn-sound');
     if (!btn) return;
     const paint = () => {
-      btn.textContent = Sound.muted ? '🔇' : '🔊';
+      btn.innerHTML = Sound.muted ? UI_ICONS.soundOff : UI_ICONS.soundOn;
+      btn.classList.toggle('is-muted', Sound.muted);
       btn.setAttribute('aria-pressed', String(!Sound.muted));
       btn.title = Sound.muted ? '효과음 켜기' : '효과음 끄기';
     };
