@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-09-6" />
+<link rel="stylesheet" href="/style.css?v=2026-12-09-7" />
 </head>
 <body data-view="home">
 
@@ -269,7 +269,10 @@
       <section class="panel panel-action" data-panel="action" aria-label="행동창">
         <div class="panel-head">
           <h3>ACTION · 행동</h3>
-          <span class="count" id="action-count">0</span>
+          <div class="panel-head-right">
+            <button type="button" class="auto-gm-btn is-on" id="btn-auto-gm" aria-pressed="true" title="전원 행동 제출 또는 판정 완료 시 AI GM 자동 진행">⚡ 자동 진행 ON</button>
+            <span class="count" id="action-count">0</span>
+          </div>
         </div>
 
         <div class="turn-bar" id="turn-bar"></div>
@@ -376,6 +379,6 @@
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/app.js?v=2026-12-09-6"></script>
+<script src="/app.js?v=2026-12-09-7"></script>
 </body>
 </html>

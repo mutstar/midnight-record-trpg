@@ -531,7 +531,7 @@ async function main() {
     check('테마 전환 버튼 마크업 · 저장 로직 포함',
       homeHtml.includes('id="btn-theme-home"') && homeHtml.includes('id="btn-theme-room"') && appJsText.includes('midnight.theme'));
     check('AI 전권 위임 · 자유 직업 · 스토리 노트 마크업 포함',
-      homeHtml.includes('data-theme="sandbox"') && homeHtml.includes('id="create-custom-class"') && homeHtml.includes('id="memory-box"'));
+      homeHtml.includes('data-theme="sandbox"') && homeHtml.includes('id="create-custom-class"') && homeHtml.includes('id="memory-box"') && homeHtml.includes('id="btn-auto-gm"'));
 
     const roomPage = await fetch(`${BASE}/room/123456`);
     const roomHtml = await roomPage.text();
@@ -892,6 +892,67 @@ async function main() {
 
     console.log('\n[14] 방 상태 영속화 (파일 · Upstash Redis REST · 재시작 복원)');
     await persistenceSuite();
+
+    console.log('\n[14b] 자동 진행(autoGm) 토글 · 솔로/멀티 트리거');
+    const PORT_AUTO = Number(process.env.TEST_PORT_AUTO || 4785);
+    const BASE_AUTO = `http://127.0.0.1:${PORT_AUTO}`;
+    const autoEnv = {
+      ...process.env,
+      PORT: String(PORT_AUTO),
+      NODE_ENV: 'test',
+      STORE_MODE: 'memory',
+      AUTO_GM_ACTION_MS: '60000',
+    };
+    delete autoEnv.GEMINI_API_KEY;
+    delete autoEnv.UPSTASH_REDIS_REST_URL;
+    delete autoEnv.UPSTASH_REDIS_REST_TOKEN;
+    const autoChild = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+      env: autoEnv,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const autoSockets = [];
+    try {
+      await waitPort(PORT_AUTO, autoChild);
+      const s1 = await connectBase(BASE_AUTO);
+      autoSockets.push(s1);
+      const cr = await ack(s1, 'lobby:create', { roomName: '자동진행', theme: 'sandbox', playerName: '솔로', classId: 'detective' });
+      check('기본값 autoGm === true', cr.ok && cr.state && cr.state.autoGm === true);
+      await ack(s1, 'gm:start', {});
+      await ack(s1, 'key:set', { apiKey: KEY_SENTINEL });
+
+      const soloAct = await ack(s1, 'log:action', { text: '문을 열어본다' });
+      check('1인 플레이 행동 제출 시 자동 진행 예약', soloAct.ok === true && soloAct.autoTriggered === true);
+
+      const offRes = await ack(s1, 'room:autoGm', { enabled: false });
+      check('자동 진행 OFF 토글', offRes.ok === true && offRes.autoGm === false);
+      await new Promise((r) => setTimeout(r, 750));
+      const manualAct = await ack(s1, 'log:action', { text: '수동 행동' });
+      check('OFF 상태에서는 자동 진행 미예약', manualAct.ok === true && manualAct.autoTriggered === false, JSON.stringify(manualAct));
+
+      const s2 = await connectBase(BASE_AUTO);
+      autoSockets.push(s2);
+      await ack(s2, 'room:join', { code: cr.code, playerName: '동료', classId: 'guard' });
+      const onRes = await ack(s1, 'room:autoGm', { enabled: true });
+      check('자동 진행 ON 재활성화', onRes.ok === true && onRes.autoGm === true);
+
+      // 방 재시작 없이 pending 비우기 위해 s1은 이미 pending에 있음 → 새 방으로 2인 테스트
+      const s3 = await connectBase(BASE_AUTO);
+      const s4 = await connectBase(BASE_AUTO);
+      autoSockets.push(s3, s4);
+      const cr2 = await ack(s3, 'lobby:create', { roomName: '멀티자동', theme: 'sandbox', playerName: '원', classId: 'detective' });
+      await ack(s4, 'room:join', { code: cr2.code, playerName: '투', classId: 'guard' });
+      await ack(s3, 'gm:start', {});
+      await ack(s3, 'key:set', { apiKey: KEY_SENTINEL });
+
+      const m1 = await ack(s3, 'log:action', { text: '앞장선다' });
+      check('멀티 1/2 제출 시 대기(자동 진행 아직 안 함)', m1.ok === true && m1.autoTriggered === false);
+      const m2 = await ack(s4, 'log:action', { text: '뒤를 지킨다' });
+      check('멀티 2/2 전원 제출 시 자동 진행 예약', m2.ok === true && m2.autoTriggered === true);
+      await ack(s3, 'room:autoGm', { enabled: false }); // 예약 타이머 정리
+    } finally {
+      for (const s of autoSockets) { try { s.close(); } catch { /* ignore */ } }
+      await stopChild(autoChild);
+    }
 
     console.log('\n[15] 정리');
     const left = await ack(b, 'room:leave', {});

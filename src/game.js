@@ -201,6 +201,7 @@ function createRoom({ name, theme, hint }) {
     lastActive: Date.now(),
     phase: 'lobby', // lobby | playing | ended
     turn: 0,
+    autoGm: true,
     apiKey: null,
     keySource: 'none', // none | server | room
     scene: { title: '', summary: '', location: '' },
@@ -298,6 +299,7 @@ function publicRoom(room, opts = {}) {
     hint: room.hint,
     phase: room.phase,
     turn: room.turn,
+    autoGm: room.autoGm !== false,
     scene: room.scene,
     zones: room.zones,
     worldPhase: room.worldPhase || 'normal',

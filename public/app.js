@@ -1268,6 +1268,29 @@
   function renderComposerState(room) {
     const gm = $('#gm-status');
     const btn = $('#btn-gm');
+    const autoOn = room.autoGm !== false;
+    const autoBtn = $('#btn-auto-gm');
+    if (autoBtn) {
+      autoBtn.classList.toggle('is-on', autoOn);
+      autoBtn.setAttribute('aria-pressed', String(autoOn));
+      autoBtn.textContent = autoOn ? '⚡ 자동 진행 ON' : '자동 진행 OFF';
+      autoBtn.title = autoOn
+        ? '켜짐 — 전원 행동 제출 또는 판정 완료 시 AI GM이 자동 진행 (클릭해 수동 전환)'
+        : '꺼짐 — AI GM 진행 버튼을 직접 눌러 진행 (클릭해 자동 전환)';
+    }
+
+    const input = $('#composer-input');
+    if (input) {
+      if (autoOn && room.key.available && room.phase === 'playing') {
+        input.placeholder =
+          (room.activeCount || 1) <= 1
+            ? '행동이나 대사를 입력하고 Enter를 누르면 AI GM이 바로 판정·진행합니다 (Shift+Enter 줄바꿈)'
+            : '행동이나 대사를 입력하세요 · 전원 제출 시 AI GM 자동 진행 (Enter 제출 · Shift+Enter 줄바꿈)';
+      } else {
+        input.placeholder = '이번 턴에 할 행동(또는 대사)을 적어 주세요. (Enter 행동 제출 · Shift+Enter 줄바꿈)';
+      }
+    }
+
     if (room.gm.busy) {
       gm.className = 'gm-status busy';
       gm.textContent = 'AI GM이 장면을 쓰고 있다…';
@@ -1275,9 +1298,18 @@
       btn.textContent = '장면 쓰는 중…';
     } else {
       gm.className = 'gm-status';
-      gm.textContent = room.key.available
-        ? 'AI GM 준비됨 · 행동을 쌓고 「AI GM 진행」'
-        : 'AI GM 열쇠 없음 · 주사위와 기록은 그대로 쓸 수 있다';
+      if (!room.key.available) {
+        gm.textContent = 'AI GM 열쇠 없음 · 주사위와 기록은 그대로 쓸 수 있다';
+      } else if (room.phase === 'lobby') {
+        gm.textContent = '로비 대기 중 · 인원이 모이면 상단 「사건 시작」을 눌러 주세요';
+      } else if (autoOn) {
+        gm.textContent =
+          (room.activeCount || 1) <= 1
+            ? '⚡ 자동 진행 ON · 행동 입력(Enter) 또는 판정 클릭 시 AI GM 즉시 진행'
+            : '⚡ 자동 진행 ON · 전원 행동 제출 또는 판정 완료 시 AI GM 자동 진행';
+      } else {
+        gm.textContent = '수동 모드 · 행동을 쌓고 「AI GM 진행」을 눌러 주세요';
+      }
       btn.disabled = false;
       btn.textContent = 'AI GM 진행';
     }
@@ -1331,6 +1363,16 @@
 
     $('#btn-act').addEventListener('click', () => sendAction('action'));
     $('#btn-chat-say').addEventListener('click', sendChat);
+
+    const autoBtn = $('#btn-auto-gm');
+    if (autoBtn) {
+      autoBtn.addEventListener('click', async () => {
+        if (!state.room) return;
+        const next = state.room.autoGm === false;
+        const res = await emitAck('room:autoGm', { enabled: next });
+        if (!res || !res.ok) toast((res && res.error) || '설정을 바꾸지 못했습니다.', 'error');
+      });
+    }
 
     const runGm = async (btn) => {
       if (btn) btn.disabled = true;
@@ -1442,6 +1484,13 @@
     }
     input.value = '';
     input.style.height = 'auto';
+    if (res.autoTriggered) {
+      const gm = $('#gm-status');
+      if (gm && state.room && !state.room.gm.busy) {
+        gm.className = 'gm-status busy';
+        gm.textContent = '행동 접수 완료 — 곧 AI GM이 자동으로 판정·진행합니다…';
+      }
+    }
   }
 
   async function sendChat() {
@@ -1458,6 +1507,13 @@
     }
     input.value = '';
     input.style.height = 'auto';
+    if (res.autoTriggered) {
+      const gm = $('#gm-status');
+      if (gm && state.room && !state.room.gm.busy) {
+        gm.className = 'gm-status busy';
+        gm.textContent = '행동 접수 완료 — 곧 AI GM이 자동으로 판정·진행합니다…';
+      }
+    }
   }
 
   async function copyInvite() {

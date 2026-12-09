@@ -41,6 +41,7 @@ function serializeRoom(room) {
     lastActive: room.lastActive || Date.now(),
     phase: room.phase || 'lobby',
     turn: Number(room.turn) || 0,
+    autoGm: room.autoGm !== false,
     scene: room.scene ? { ...room.scene } : { title: '', summary: '', location: '' },
     zones: Array.isArray(room.zones) ? room.zones.map((z) => ({ ...z })) : [],
     worldPhase: room.worldPhase || 'normal',
@@ -103,6 +104,7 @@ function hydrateRoom(raw, { serverKey = false } = {}) {
     lastActive: Number(raw.lastActive) || now,
     phase: raw.phase || 'lobby',
     turn: Number(raw.turn) || 0,
+    autoGm: raw.autoGm !== false,
     // 보안상 방장 키는 절대 디스크/외부 DB에서 복원하지 않는다.
     apiKey: null,
     keySource: serverKey ? 'server' : 'none',
