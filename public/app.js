@@ -2445,6 +2445,34 @@
            </div>`
         : `<p class="modal-note">방장이 Gemini 키를 넣으면 AI GM이 작동합니다. 키 값은 방장만 입력할 수 있습니다.</p>`;
 
+    const openrouterSection = room.key.openrouterServer
+      ? `<p class="modal-note">OpenRouter 보조 폴백이 서버에 연결되어 있습니다. Gemini가 안전 필터로 차단되거나 한도가 차면 자동으로 이어갑니다.</p>`
+      : isHost
+        ? `<details class="key-box"${room.key.openrouterRoom ? ' open' : ''}>
+             <summary>
+               <span>OpenRouter 보조 폴백 <em>선택 · Gemini 차단/한도 시 자동 전환</em></span>
+               <span class="key-state">${room.key.openrouterRoom ? '연결됨' : '미연결'}</span>
+             </summary>
+             <div class="key-body">
+               <label class="field">
+                 <span class="field-label">OpenRouter API 키 ${room.key.openrouterRoom ? '(연결됨 — 비우고 모델만 변경 가능)' : ''}</span>
+                 <input id="set-or-key" type="password" placeholder="sk-or-v1-..." autocomplete="off" spellcheck="false" />
+               </label>
+               <label class="field">
+                 <span class="field-label">선호 모델 <em>선택, 비우면 무료 자동 라우터(openrouter/free)</em></span>
+                 <input id="set-or-model" type="text" maxlength="80" value="${esc(room.key.openrouterModel || '')}" placeholder="예: openrouter/free, x-ai/grok-4.6, qwen/qwen3.8-flash" autocomplete="off" spellcheck="false" />
+               </label>
+               <p class="modal-note">키는 <b>이 방의 서버 메모리에만</b> 남으며 다른 참가자 화면·기록·DB에는 전혀 저장되지 않습니다. 발급: <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a></p>
+               <div class="modal-actions">
+                 ${room.key.openrouterRoom ? '<button class="btn btn-ghost btn-sm" id="clear-or-key">보조 키 지우기</button>' : ''}
+                 <button class="btn btn-primary btn-sm" id="save-or-key">보조 키 저장</button>
+               </div>
+             </div>
+           </details>`
+        : room.key.openrouterRoom
+          ? `<p class="modal-note">방장이 OpenRouter 보조 폴백을 연결해 두었습니다. (Gemini 차단·한도 시 자동 전환)</p>`
+          : '';
+
     const bgm = window.MidnightBGM;
     const bgmSt = bgm ? bgm.getState() : null;
     const bgmVolPct = bgmSt ? Math.round(bgmSt.volume * 100) : 42;
@@ -2515,7 +2543,8 @@
       </label>
       ${bgmSection}
       ${keySection}
-      <p class="modal-note">모델 폴백 순서: ${room.modelChain.map((m) => esc(m)).join(' → ')}. 앞 모델이 지원되지 않으면 자동으로 다음 모델을 씁니다.</p>
+      ${openrouterSection}
+      <p class="modal-note">모델 폴백 순서: ${room.modelChain.map((m) => esc(m)).join(' → ')}${room.key.openrouterAvailable ? ` → OpenRouter(${esc(room.key.openrouterModel || 'openrouter/free')})` : ''}. 앞 모델이 막히거나 실패하면 자동으로 다음 모델로 이어집니다.</p>
       <p class="modal-note">${
         state.persistence === 'upstash'
           ? `이 방의 상태(기록·캐릭터·스토리 노트)는 클라우드에 자동 저장되어 서버가 잠들어도 최대 ${state.roomTtlDays}일간 이어할 수 있습니다. (방장 개인 키는 메모리에만 유지)`
@@ -2560,6 +2589,31 @@
         const res = await emitAck('key:set', { clear: true });
         if (!res || !res.ok) return toast((res && res.error) || '키를 지우지 못했습니다.', 'error');
         toast('키를 지웠습니다.', 'ok');
+        closeModal();
+      });
+    }
+    const saveOr = $('#save-or-key');
+    if (saveOr) {
+      saveOr.addEventListener('click', async () => {
+        const key = ($('#set-or-key') && $('#set-or-key').value.trim()) || '';
+        const model = ($('#set-or-model') && $('#set-or-model').value.trim()) || '';
+        if (!key && !room.key.openrouterRoom) {
+          toast('OpenRouter API 키를 입력해 주세요.', 'error');
+          return;
+        }
+        const res = await emitAck('openrouter:set', { apiKey: key, model });
+        if (!res || !res.ok) return toast((res && res.error) || 'OpenRouter 보조 키를 저장하지 못했습니다.', 'error');
+        if ($('#set-or-key')) $('#set-or-key').value = '';
+        toast('OpenRouter 보조 폴백을 이 방에 연결했습니다.', 'ok');
+        closeModal();
+      });
+    }
+    const clearOr = $('#clear-or-key');
+    if (clearOr) {
+      clearOr.addEventListener('click', async () => {
+        const res = await emitAck('openrouter:set', { clear: true });
+        if (!res || !res.ok) return toast((res && res.error) || 'OpenRouter 보조 키를 지우지 못했습니다.', 'error');
+        toast('OpenRouter 보조 키를 지웠습니다.', 'ok');
         closeModal();
       });
     }
@@ -3250,6 +3304,34 @@
 
   function wireBgm() {
     const btn = $('#btn-bgm');
+    const openrouterSection = room.key.openrouterServer
+      ? `<p class="modal-note">OpenRouter 보조 폴백이 서버에 연결되어 있습니다. Gemini가 안전 필터로 차단되거나 한도가 차면 자동으로 이어갑니다.</p>`
+      : isHost
+        ? `<details class="key-box"${room.key.openrouterRoom ? ' open' : ''}>
+             <summary>
+               <span>OpenRouter 보조 폴백 <em>선택 · Gemini 차단/한도 시 자동 전환</em></span>
+               <span class="key-state">${room.key.openrouterRoom ? '연결됨' : '미연결'}</span>
+             </summary>
+             <div class="key-body">
+               <label class="field">
+                 <span class="field-label">OpenRouter API 키 ${room.key.openrouterRoom ? '(연결됨 — 비우고 모델만 변경 가능)' : ''}</span>
+                 <input id="set-or-key" type="password" placeholder="sk-or-v1-..." autocomplete="off" spellcheck="false" />
+               </label>
+               <label class="field">
+                 <span class="field-label">선호 모델 <em>선택, 비우면 무료 자동 라우터(openrouter/free)</em></span>
+                 <input id="set-or-model" type="text" maxlength="80" value="${esc(room.key.openrouterModel || '')}" placeholder="예: openrouter/free, x-ai/grok-4.6, qwen/qwen3.8-flash" autocomplete="off" spellcheck="false" />
+               </label>
+               <p class="modal-note">키는 <b>이 방의 서버 메모리에만</b> 남으며 다른 참가자 화면·기록·DB에는 전혀 저장되지 않습니다. 발급: <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a></p>
+               <div class="modal-actions">
+                 ${room.key.openrouterRoom ? '<button class="btn btn-ghost btn-sm" id="clear-or-key">보조 키 지우기</button>' : ''}
+                 <button class="btn btn-primary btn-sm" id="save-or-key">보조 키 저장</button>
+               </div>
+             </div>
+           </details>`
+        : room.key.openrouterRoom
+          ? `<p class="modal-note">방장이 OpenRouter 보조 폴백을 연결해 두었습니다. (Gemini 차단·한도 시 자동 전환)</p>`
+          : '';
+
     const bgm = window.MidnightBGM;
     if (!btn || !bgm) return;
     const popTitle = $('#bgm-pop-title');

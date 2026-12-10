@@ -9,15 +9,35 @@
 const { MODEL_CHAIN, parseJsonLoose } = require('./game');
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const REQUEST_TIMEOUT_MS = 32000;
 const IMAGE_TIMEOUT_MS = 24000;
 const IMAGE_MODEL_CHAIN = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
+const OPENROUTER_MODEL_CHAIN = [
+  'openrouter/free',
+  'google/gemma-4-31b-it:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+];
+const GEMINI_SAFETY_SETTINGS = [
+  { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+  { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+  { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+  { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
+];
+const GEMINI_SAFETY_FALLBACK = GEMINI_SAFETY_SETTINGS.map((s) => ({ ...s, threshold: 'BLOCK_ONLY_HIGH' }));
 const RETRYABLE_KINDS = new Set(['quota', 'overloaded', 'timeout', 'network', 'parse', 'truncated', 'empty', 'other']);
 
 function modelCandidates(preferred) {
   const list = [];
   if (preferred) list.push(preferred);
   for (const m of MODEL_CHAIN) list.push(m);
+  return [...new Set(list.filter(Boolean))];
+}
+
+function openrouterCandidates(preferred) {
+  const list = [];
+  if (preferred) list.push(preferred);
+  for (const m of OPENROUTER_MODEL_CHAIN) list.push(m);
   return [...new Set(list.filter(Boolean))];
 }
 
@@ -56,6 +76,15 @@ function buildGenerationConfig(model, { useThinkingCap = true } = {}) {
 async function callOnce(apiKey, model, system, user, opts = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const safetyMode = opts.safetyMode || 'none'; // 'none' (BLOCK_NONE) | 'high' (BLOCK_ONLY_HIGH) | 'off'
+  const payload = {
+    systemInstruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts: [{ text: user }] }],
+    generationConfig: buildGenerationConfig(model, opts),
+  };
+  if (safetyMode === 'none') payload.safetySettings = GEMINI_SAFETY_SETTINGS;
+  else if (safetyMode === 'high') payload.safetySettings = GEMINI_SAFETY_FALLBACK;
+
   let res;
   try {
     res = await fetch(`${API_BASE}/${encodeURIComponent(model)}:generateContent`, {
@@ -64,11 +93,7 @@ async function callOnce(apiKey, model, system, user, opts = {}) {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey,
       },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: buildGenerationConfig(model, opts),
-      }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
   } catch (err) {
@@ -92,6 +117,12 @@ async function callOnce(apiKey, model, system, user, opts = {}) {
     const message = (body && body.error && body.error.message) || raw.slice(0, 300) || `HTTP ${res.status}`;
     if (res.status === 400 && opts.useThinkingCap !== false && /thinking/i.test(message)) {
       return callOnce(apiKey, model, system, user, { ...opts, useThinkingCap: false });
+    }
+    if (res.status === 400 && safetyMode === 'none' && /safety|harm|threshold/i.test(message)) {
+      return callOnce(apiKey, model, system, user, { ...opts, safetyMode: 'high' });
+    }
+    if (res.status === 400 && safetyMode === 'high' && /safety|harm|threshold/i.test(message)) {
+      return callOnce(apiKey, model, system, user, { ...opts, safetyMode: 'off' });
     }
     const e = new Error(message);
     e.kind = classify(res.status, message);
@@ -120,35 +151,148 @@ async function callOnce(apiKey, model, system, user, opts = {}) {
   }
 
   const json = parseJsonLoose(text);
-  return { text, json, model, finishReason: candidate.finishReason || null };
+  return { text, json, model, provider: 'gemini', finishReason: candidate.finishReason || null };
+}
+
+async function callOpenRouterOnce(apiKey, model, system, user, opts = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const payload = {
+    model,
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    temperature: 0.95,
+    top_p: 0.95,
+    max_tokens: 4096,
+  };
+  if (opts.useJsonFormat !== false) {
+    payload.response_format = { type: 'json_object' };
+  }
+
+  let res;
+  try {
+    res = await fetch(OPENROUTER_API_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'HTTP-Referer': 'https://midnight-record-bnjz.onrender.com',
+        'X-Title': 'Midnight Record TRPG',
+      },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const aborted = err && err.name === 'AbortError';
+    const e = new Error(aborted ? 'OpenRouter 응답이 시간 안에 오지 않았습니다.' : 'OpenRouter 서버에 연결하지 못했습니다.');
+    e.kind = aborted ? 'timeout' : 'network';
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+
+  let body = null;
+  const raw = await res.text();
+  try {
+    body = raw ? JSON.parse(raw) : null;
+  } catch {
+    body = null;
+  }
+
+  if (!res.ok) {
+    const message = (body && body.error && body.error.message) || raw.slice(0, 300) || `HTTP ${res.status}`;
+    if (res.status === 400 && opts.useJsonFormat !== false && /response_format|json_object|json mode/i.test(message)) {
+      return callOpenRouterOnce(apiKey, model, system, user, { ...opts, useJsonFormat: false });
+    }
+    const e = new Error(message);
+    e.kind = /moderation|safety|content_filter|flagged/i.test(message) ? 'blocked' : classify(res.status, message);
+    e.status = res.status;
+    throw e;
+  }
+
+  const choice = body && body.choices && body.choices[0];
+  const msgContent = choice && choice.message ? choice.message.content : '';
+  const text = (Array.isArray(msgContent)
+    ? msgContent.map((p) => (typeof p === 'string' ? p : p && p.text ? p.text : '')).join('')
+    : String(msgContent || '')
+  ).trim();
+  const finish = (choice && (choice.finish_reason || choice.native_finish_reason)) || null;
+
+  if (!text) {
+    const e = new Error(`OpenRouter가 빈 응답을 보냈습니다 (${finish || 'EMPTY'}).`);
+    e.kind = /content_filter|safety|moderation/i.test(String(finish || '')) ? 'blocked' : 'empty';
+    throw e;
+  }
+
+  const json = parseJsonLoose(text);
+  const actualModel = (body && body.model) || model;
+  return {
+    text,
+    json,
+    model: `openrouter/${String(actualModel).replace(/^openrouter\//, '')}`,
+    provider: 'openrouter',
+    finishReason: finish,
+  };
 }
 
 /**
- * @returns {Promise<{json:object, text:string, model:string, attempts:Array}>}
+ * @returns {Promise<{json:object, text:string, model:string, provider:string, fallbackFrom?:string|null, attempts:Array}>}
  */
-async function callGm({ apiKey, system, user, preferred }) {
-  if (!apiKey) {
-    const e = new Error('Gemini API 키가 없습니다.');
+async function callGm({ apiKey, system, user, preferred, openrouterKey = null, openrouterPreferred = null }) {
+  if (!apiKey && !openrouterKey) {
+    const e = new Error('AI GM API 키가 없습니다.');
     e.kind = 'nokey';
     throw e;
   }
   const attempts = [];
-  const models = modelCandidates(preferred);
+  let geminiFailKind = null;
 
-  for (const model of models) {
-    try {
-      const out = await callOnce(apiKey, model, system, user);
-      if (hasUsableNarration(out.json)) return { ...out, attempts };
-      const kind = out.finishReason === 'MAX_TOKENS' ? 'truncated' : 'parse';
-      attempts.push({
-        model,
-        kind,
-        message: out.json ? 'GM 응답에 서사(narration)가 비어 있어 폐기' : 'JSON 형식이 아니거나 잘려서 폐기',
-      });
-    } catch (err) {
-      attempts.push({ model, kind: err.kind || 'other', message: err.message });
-      if (err.kind === 'auth' || err.kind === 'blocked') break;
-      // model/notfound/quota/overloaded/network/timeout/empty → 다음 모델
+  if (apiKey) {
+    const models = modelCandidates(preferred);
+    for (const model of models) {
+      try {
+        const out = await callOnce(apiKey, model, system, user);
+        if (hasUsableNarration(out.json)) return { ...out, attempts };
+        const kind = out.finishReason === 'MAX_TOKENS' ? 'truncated' : 'parse';
+        geminiFailKind = kind;
+        attempts.push({
+          model,
+          provider: 'gemini',
+          kind,
+          message: out.json ? 'GM 응답에 서사(narration)가 비어 있어 폐기' : 'JSON 형식이 아니거나 잘려서 폐기',
+        });
+      } catch (err) {
+        geminiFailKind = err.kind || 'other';
+        attempts.push({ model, provider: 'gemini', kind: geminiFailKind, message: err.message });
+        if (err.kind === 'auth' || err.kind === 'blocked') break;
+        // model/notfound/quota/overloaded/network/timeout/empty → 다음 모델
+      }
+    }
+  }
+
+  // Gemini가 차단(blocked)되었거나 모든 모델이 실패했을 때 OpenRouter 보조 키가 있으면 자동 폴백
+  if (openrouterKey) {
+    const orModels = openrouterCandidates(openrouterPreferred);
+    for (const model of orModels) {
+      try {
+        const out = await callOpenRouterOnce(openrouterKey, model, system, user);
+        if (hasUsableNarration(out.json)) {
+          return { ...out, fallbackFrom: geminiFailKind, attempts };
+        }
+        const kind = out.finishReason === 'length' ? 'truncated' : 'parse';
+        attempts.push({
+          model: `openrouter/${model}`,
+          provider: 'openrouter',
+          kind,
+          message: out.json ? 'OpenRouter 응답에 서사(narration)가 비어 있어 폐기' : 'OpenRouter JSON 형식 오류로 폐기',
+        });
+      } catch (err) {
+        const kind = err.kind || 'other';
+        attempts.push({ model: `openrouter/${model}`, provider: 'openrouter', kind, message: err.message });
+        if (kind === 'auth') break;
+      }
     }
   }
 
@@ -161,15 +305,15 @@ async function callGm({ apiKey, system, user, preferred }) {
 
 function friendlyError(err) {
   const kind = err && err.kind;
-  if (kind === 'nokey') return 'AI GM 열쇠(Gemini API 키)가 없습니다. 방장이 방 설정에서 키를 넣어 주세요.';
-  if (kind === 'auth') return 'Gemini API 키가 유효하지 않습니다. 방장이 키를 다시 확인해 주세요.';
-  if (kind === 'quota') return 'Gemini 무료 사용량이 잠시 소진되었습니다. 잠시 뒤 다시 시도해 주세요.';
-  if (kind === 'overloaded') return 'Gemini 서버가 잠시 혼잡합니다. 잠시 뒤 다시 시도해 주세요.';
-  if (kind === 'blocked') return '이 장면의 표현이 Gemini 안전 정책에 걸렸습니다. 행동을 조금 바꿔 다시 진행해 주세요.';
-  if (kind === 'timeout') return 'Gemini 응답이 늦습니다. 잠시 뒤 다시 시도해 주세요.';
-  if (kind === 'network') return 'Gemini 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.';
+  if (kind === 'nokey') return 'AI GM 열쇠(Gemini 또는 OpenRouter API 키)가 없습니다. 방장이 방 설정에서 키를 넣어 주세요.';
+  if (kind === 'auth') return 'API 키가 유효하지 않습니다. 방장이 키를 다시 확인해 주세요.';
+  if (kind === 'quota') return 'AI 무료 사용량이 잠시 소진되었습니다. 잠시 뒤 다시 시도하거나 OpenRouter 보조 키를 연결해 주세요.';
+  if (kind === 'overloaded') return 'AI 서버가 잠시 혼잡합니다. 잠시 뒤 다시 시도해 주세요.';
+  if (kind === 'blocked') return '이 장면의 표현이 AI 안전 정책에 걸렸습니다. 행동을 조금 바꾸거나, 방 설정에 OpenRouter 보조 키를 연결해 이어가세요.';
+  if (kind === 'timeout') return 'AI 응답이 늦습니다. 잠시 뒤 다시 시도해 주세요.';
+  if (kind === 'network') return 'AI 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.';
   if (kind === 'truncated' || kind === 'parse') return 'GM 응답 형식이 잠시 깨졌습니다. 다시 진행해 주세요.';
-  if (kind === 'model') return '사용 가능한 Gemini 모델을 찾지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
+  if (kind === 'model') return '사용 가능한 AI 모델을 찾지 못했습니다. 잠시 뒤 다시 시도해 주세요.';
   return `AI GM 호출 실패: ${err && err.message ? err.message : '알 수 없는 오류'}`;
 }
 
@@ -245,11 +389,15 @@ async function generateIllustration({ apiKey, roomTitle, sceneTitle, narration, 
 
 module.exports = {
   callGm,
+  callOpenRouterOnce,
   generateIllustration,
   friendlyError,
   modelCandidates,
+  openrouterCandidates,
   RETRYABLE_KINDS,
   IMAGE_MODEL_CHAIN,
+  OPENROUTER_MODEL_CHAIN,
+  GEMINI_SAFETY_SETTINGS,
   buildGenerationConfig,
   hasUsableNarration,
 };

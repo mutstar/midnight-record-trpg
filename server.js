@@ -37,12 +37,14 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 const G = require('./src/game');
-const { callGm, generateIllustration, friendlyError, RETRYABLE_KINDS } = require('./src/gemini');
+const { callGm, generateIllustration, friendlyError, RETRYABLE_KINDS, OPENROUTER_MODEL_CHAIN } = require('./src/gemini');
 const { createRoomStore } = require('./src/store');
 
 const PORT = Number(process.env.PORT || 3000);
 const SERVER_KEY = (process.env.GEMINI_API_KEY || '').trim() || null;
 const SERVER_MODEL = (process.env.GEMINI_MODEL || '').trim() || null;
+const SERVER_OPENROUTER_KEY = (process.env.OPENROUTER_API_KEY || '').trim() || null;
+const SERVER_OPENROUTER_MODEL = (process.env.OPENROUTER_MODEL || '').trim() || null;
 const MAX_PLAYERS = 8;
 const ROOM_IDLE_MS = 6 * 60 * 60 * 1000;
 const AFK_MS = Math.max(500, Number(process.env.AFK_MS || 300000));
@@ -190,8 +192,11 @@ app.get('/api/status', (_req, res) => {
     ok: true,
     app: '자정기록',
     serverKey: Boolean(SERVER_KEY),
+    openrouterServerKey: Boolean(SERVER_OPENROUTER_KEY),
     model: SERVER_MODEL || G.MODEL_CHAIN[0],
     models: G.MODEL_CHAIN,
+    openrouterModel: SERVER_OPENROUTER_MODEL || OPENROUTER_MODEL_CHAIN[0],
+    openrouterModels: OPENROUTER_MODEL_CHAIN,
     rooms: rooms.size,
     maxPlayers: MAX_PLAYERS,
     persistence: store.mode,
@@ -253,9 +258,13 @@ function emitToPlayer(room, playerId, event, payload) {
   }
 }
 
+function publicRoomOpts() {
+  return { serverKey: Boolean(SERVER_KEY), openrouterServerKey: Boolean(SERVER_OPENROUTER_KEY) };
+}
+
 function broadcast(room, { persist = true, immediate = false } = {}) {
   refreshAfk(room);
-  io.to(room.code).emit('room:state', G.publicRoom(room, { serverKey: Boolean(SERVER_KEY) }));
+  io.to(room.code).emit('room:state', G.publicRoom(room, publicRoomOpts()));
   if (persist) store.scheduleSave(room, { immediate });
 }
 
@@ -301,6 +310,13 @@ function effectiveKey(room) {
   if (SERVER_KEY) return { key: SERVER_KEY, source: 'server' };
   if (room.apiKey) return { key: room.apiKey, source: 'room' };
   return { key: null, source: 'none' };
+}
+
+function effectiveOpenRouter(room) {
+  const key = SERVER_OPENROUTER_KEY || (room && room.openrouterKey) || null;
+  const model = (room && room.openrouterModel) || SERVER_OPENROUTER_MODEL || null;
+  const source = SERVER_OPENROUTER_KEY ? 'server' : room && room.openrouterKey ? 'room' : 'none';
+  return { key, model, source };
 }
 
 function syncKeySource(room) {
@@ -376,7 +392,8 @@ async function runGm(room, mode) {
   cancelAutoGm(room.code);
   if (room.gm.busy) return { ok: false, error: 'AI GM이 이미 장면을 쓰고 있습니다.' };
   const { key, source } = effectiveKey(room);
-  if (!key) {
+  const orCfg = effectiveOpenRouter(room);
+  if (!key && !orCfg.key) {
     const msg = friendlyError({ kind: 'nokey' });
     room.gm.lastError = 'nokey';
     room.gm.lastErrorMsg = msg;
@@ -410,19 +427,29 @@ async function runGm(room, mode) {
 
   try {
     const { system, user } = G.buildPrompt(room, mode);
-    const out = await callGm({ apiKey: key, system, user, preferred: SERVER_MODEL });
+    const out = await callGm({
+      apiKey: key,
+      system,
+      user,
+      preferred: SERVER_MODEL,
+      openrouterKey: orCfg.key,
+      openrouterPreferred: orCfg.model,
+    });
     room.gm.lastModel = out.model;
     const normalized = G.normalizeGmPayload(out.json, room);
     const applied = G.applyGmResult(room, normalized);
     for (const w of applied.whispers || []) {
       emitToPlayer(room, w.playerId, 'whisper', { text: w.text, playerName: w.playerName });
     }
+    if (out.provider === 'openrouter' && out.fallbackFrom === 'blocked') {
+      toast(room, 'Gemini 필터 감지 → OpenRouter 보조 모델로 이어서 진행했습니다.', 'ok');
+    }
     room.gm.lastError = null;
     room.gm.lastErrorMsg = null;
     triggerSceneIllustration(room, { forceAi: mode === 'opening', narration: normalized.narration });
     touch(room);
-    io.to(room.code).emit('gm:done', { model: out.model, source });
-    return { ok: true, model: out.model };
+    io.to(room.code).emit('gm:done', { model: out.model, source: out.provider === 'openrouter' ? orCfg.source : source, provider: out.provider || 'gemini' });
+    return { ok: true, model: out.model, provider: out.provider || 'gemini' };
   } catch (err) {
     const kind = err.kind || 'other';
     const msg = friendlyError(err);
@@ -522,7 +549,7 @@ io.on('connection', (socket) => {
           code: room.code,
           playerId: player.id,
           token: player.token,
-          state: G.publicRoom(room, { serverKey: Boolean(SERVER_KEY) }),
+          state: G.publicRoom(room, publicRoomOpts()),
         });
       }
       broadcast(room, { persist: false });
@@ -582,7 +609,7 @@ io.on('connection', (socket) => {
           code: room.code,
           playerId: player.id,
           token: player.token,
-          state: G.publicRoom(room, { serverKey: Boolean(SERVER_KEY) }),
+          state: G.publicRoom(room, publicRoomOpts()),
         });
       }
       broadcast(room, { persist: false });
@@ -606,7 +633,7 @@ io.on('connection', (socket) => {
       socket.join(room.code);
       socket.data.session = { code: room.code, playerId: player.id };
       if (typeof ack === 'function') {
-        ack({ ok: true, code: room.code, playerId: player.id, token: player.token, state: G.publicRoom(room, { serverKey: Boolean(SERVER_KEY) }) });
+        ack({ ok: true, code: room.code, playerId: player.id, token: player.token, state: G.publicRoom(room, publicRoomOpts()) });
       }
       broadcast(room);
     } catch {
@@ -966,6 +993,42 @@ io.on('connection', (socket) => {
     if (typeof ack === 'function') ack({ ok: true });
   });
 
+  socket.on('openrouter:set', (payload = {}, ack) => {
+    const ctx = context(socket);
+    if (ctx.error) return typeof ack === 'function' && ack({ ok: false, error: ctx.error });
+    const { room, player } = ctx;
+    const denied = hostCheck(room, player);
+    if (denied) return typeof ack === 'function' && ack({ ok: false, error: denied });
+    const modelInput = typeof payload.model === 'string' ? G.cleanText(payload.model, 80) : '';
+    if (payload.clear) {
+      room.openrouterKey = null;
+      room.openrouterModel = null;
+      room.log.push(G.systemEntry('OpenRouter 보조 키를 방에서 지웠다.', 'keys'));
+      broadcast(room);
+      return typeof ack === 'function' && ack({ ok: true, cleared: true });
+    }
+    const key = typeof payload.apiKey === 'string' ? payload.apiKey.trim() : '';
+    if (key) {
+      if (key.length < 16) {
+        return typeof ack === 'function' && ack({ ok: false, error: 'OpenRouter 키가 너무 짧습니다. 발급받은 키 전체를 붙여 넣어 주세요.' });
+      }
+      room.openrouterKey = key;
+    } else if (!room.openrouterKey && !SERVER_OPENROUTER_KEY) {
+      return typeof ack === 'function' && ack({ ok: false, error: 'OpenRouter API 키를 입력해 주세요.' });
+    }
+    room.openrouterModel = modelInput || null;
+    room.gm.lastError = null;
+    room.gm.lastErrorMsg = null;
+    room.log.push(
+      G.systemEntry(
+        `OpenRouter 보조 폴백이 연결되었다.${room.openrouterModel ? ` (모델: ${room.openrouterModel})` : ''} (키 값은 참가자에게 전송되지 않는다)`,
+        'keys'
+      )
+    );
+    broadcast(room);
+    if (typeof ack === 'function') ack({ ok: true });
+  });
+
   socket.on('vote:start', (_payload, ack) => {
     const ctx = context(socket);
     if (ctx.error) return typeof ack === 'function' && ack({ ok: false, error: ctx.error });
@@ -1108,6 +1171,7 @@ server.listen(PORT, () => {
   const addr = server.address();
   console.log(`[자정기록] listening on :${typeof addr === 'object' && addr ? addr.port : PORT}`);
   console.log(`[자정기록] server Gemini key: ${SERVER_KEY ? 'yes' : 'no (방장 키 사용 가능)'}`);
+  console.log(`[자정기록] server OpenRouter fallback: ${SERVER_OPENROUTER_KEY ? `yes (${SERVER_OPENROUTER_MODEL || OPENROUTER_MODEL_CHAIN[0]})` : 'no (방 설정에서 선택 등록 가능)'}`);
   console.log(`[자정기록] persistence: ${store.mode} (TTL ${Math.round(store.ttlSec / 86400)}d)`);
 });
 

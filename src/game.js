@@ -365,6 +365,8 @@ function createRoom({ name, theme, hint }) {
     autoGm: true,
     apiKey: null,
     keySource: 'none', // none | server | room
+    openrouterKey: null,
+    openrouterModel: null,
     scene: { title: '', summary: '', location: '' },
     zones: defaultZones(themeId),
     worldPhase: 'normal', // normal | eerie | otherworld
@@ -465,6 +467,7 @@ function systemEntry(text, kind = 'info') {
 
 function publicRoom(room, opts = {}) {
   const serverKey = Boolean(opts.serverKey);
+  const openrouterServerKey = Boolean(opts.openrouterServerKey);
   const theme = THEMES.find((t) => t.id === room.theme) || THEMES[0];
   return {
     code: room.code,
@@ -541,7 +544,11 @@ function publicRoom(room, opts = {}) {
     key: {
       server: serverKey,
       room: room.keySource === 'room',
-      available: serverKey || room.keySource === 'room',
+      openrouterServer: openrouterServerKey,
+      openrouterRoom: Boolean(room.openrouterKey),
+      openrouterAvailable: openrouterServerKey || Boolean(room.openrouterKey),
+      openrouterModel: room.openrouterModel || null,
+      available: serverKey || room.keySource === 'room' || openrouterServerKey || Boolean(room.openrouterKey),
     },
     modelChain: MODEL_CHAIN,
     maxPlayers: 8,
@@ -641,7 +648,7 @@ function buildSystemPrompt(room) {
     isOccult
       ? 'mood는 이번 장면의 정서다: calm(일상·평온) / mystery(수사·호기심) / tense(추격·긴장) / horror(공포·위기) / otherworld(초현실·클라이맥스). 장면마다 하나 고른다.'
       : 'mood는 이번 장면의 배경음악 코드다: calm(일상·코미디·대화) / mystery(호기심·추리·작전) / tense(소동·경쟁·액션·긴박) / horror(큰 위기·압박) / otherworld(대반전·클라이맥스). 장면마다 하나 고른다.',
-    '자해·자살·성적 묘사는 다루지 않는다.',
+    '안전·연출 수위: 실제 자해·자살·불법 범죄 조장은 다루지 않는다. 대신 TRPG 극 중 전투·액션·거친 농담·범죄 스릴러 갈등은 장르에 맞게 박진감 있게 묘사하고, 플레이어가 짓궂은 15금 로맨스·야릇한 드립·과격한 장난을 던지더라도 설교하거나 진행을 멈추지 말고 영화식 화면 암전(페이드 아웃)·시트콤식 딴지·갑작스러운 방해꾼 난입 등으로 유쾌하고 센스 있게 받아넘기며 이야기를 이어간다.',
     '출력은 반드시 아래 형식의 JSON 객체 하나만. 코드블록·설명·인사말 금지.',
     '{',
     '  "narration": "장면 서술 4~7문장",',

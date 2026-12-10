@@ -14,7 +14,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { io } = require('socket.io-client');
 const G = require('../src/game');
-const { buildGenerationConfig, hasUsableNarration } = require('../src/gemini');
+const { buildGenerationConfig, hasUsableNarration, callGm, GEMINI_SAFETY_SETTINGS, OPENROUTER_MODEL_CHAIN } = require('../src/gemini');
 const { serializeRoom, hydrateRoom } = require('../src/store');
 
 const PORT = Number(process.env.TEST_PORT || 4781);
@@ -506,10 +506,63 @@ async function main() {
     JSON.stringify(g3Cfg));
   check('서사 없는 빈 JSON 응답 거부(폴백 유도)',
     hasUsableNarration({ sceneTitle: '빈 응답' }) === false && hasUsableNarration({ narration: '장면이 열린다.' }) === true);
+  check('Gemini safetySettings 4개 카테고리 BLOCK_NONE 설정 및 OpenRouter 모델 체인 존재',
+    Array.isArray(GEMINI_SAFETY_SETTINGS) &&
+    GEMINI_SAFETY_SETTINGS.length === 4 &&
+    GEMINI_SAFETY_SETTINGS.every((s) => s.threshold === 'BLOCK_NONE') &&
+    Array.isArray(OPENROUTER_MODEL_CHAIN) && OPENROUTER_MODEL_CHAIN.includes('openrouter/free'));
+
+  // Gemini SAFETY 차단 시 OpenRouter 자동 폴백 모의 검증
+  {
+    const realFetch = global.fetch;
+    const seen = [];
+    global.fetch = async (url, init) => {
+      seen.push({ url: String(url), body: init && init.body ? JSON.parse(init.body) : null });
+      if (String(url).includes('generativelanguage.googleapis.com')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' } }),
+        };
+      }
+      if (String(url).includes('openrouter.ai/api/v1/chat/completions')) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            model: 'x-ai/grok-4.6',
+            choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ narration: '보조 모델이 자연스럽게 장면을 이어갑니다.', sceneTitle: '위기 돌파', doomDelta: 0 }) } }],
+          }),
+        };
+      }
+      return realFetch(url, init);
+    };
+    try {
+      const fbOut = await callGm({
+        apiKey: 'fake-gemini-key-0000000000',
+        openrouterKey: 'sk-or-v1-fake-openrouter-key-0000',
+        openrouterPreferred: 'x-ai/grok-4.6',
+        system: 'sys',
+        user: 'usr',
+      });
+      check('Gemini SAFETY 차단 시 BLOCK_NONE 전송 후 OpenRouter로 자동 폴백 성공',
+        fbOut.provider === 'openrouter' &&
+        fbOut.fallbackFrom === 'blocked' &&
+        fbOut.model === 'openrouter/x-ai/grok-4.6' &&
+        fbOut.json.narration.includes('보조 모델') &&
+        seen.some((s) => s.url.includes('generativelanguage') && s.body && Array.isArray(s.body.safetySettings)) &&
+        seen.some((s) => s.url.includes('openrouter.ai')),
+        JSON.stringify({ provider: fbOut.provider, fallbackFrom: fbOut.fallbackFrom, model: fbOut.model }));
+    } finally {
+      global.fetch = realFetch;
+    }
+  }
 
   const env = { ...process.env, PORT: String(PORT), NODE_ENV: 'test' };
   delete env.GEMINI_API_KEY;
   delete env.GEMINI_MODEL;
+  delete env.OPENROUTER_API_KEY;
+  delete env.OPENROUTER_MODEL;
   delete env.UPSTASH_REDIS_REST_URL;
   delete env.UPSTASH_REDIS_REST_TOKEN;
   delete env.STORE_MODE;
@@ -737,6 +790,20 @@ async function main() {
 
     const nonHostSet = await ack(b, 'key:set', { apiKey: KEY_SENTINEL + 'b' });
     check('방장이 아니면 키 변경 거부', nonHostSet.ok === false, JSON.stringify(nonHostSet));
+
+    const OR_SENTINEL = 'sk-or-v1-test-sentinel-secret-9876543210';
+    const orStateOnB = once(b, 'room:state', (s) => s.key && s.key.openrouterRoom === true);
+    const setOr = await ack(a, 'openrouter:set', { apiKey: OR_SENTINEL, model: 'openrouter/free' });
+    check('방장 OpenRouter 보조 키 등록', setOr.ok === true, JSON.stringify(setOr));
+    const afterOr = await orStateOnB;
+    check('OpenRouter 보조 키 상태 표시 및 원문 비노출',
+      afterOr.key.openrouterRoom === true &&
+      afterOr.key.openrouterAvailable === true &&
+      afterOr.key.openrouterModel === 'openrouter/free' &&
+      !JSON.stringify(afterOr).includes(OR_SENTINEL) &&
+      !('openrouterKey' in afterOr));
+    const nonHostOr = await ack(b, 'openrouter:set', { apiKey: OR_SENTINEL });
+    check('방장이 아니면 OpenRouter 보조 키 변경 거부', nonHostOr.ok === false, JSON.stringify(nonHostOr));
 
     console.log('\n[8] 과반수 재시작 투표');
     await ack(b, 'chat:say', { text: '재시작 전 마지막 잡담' });

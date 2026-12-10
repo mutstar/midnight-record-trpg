@@ -116,9 +116,11 @@ function hydrateRoom(raw, { serverKey = false } = {}) {
     phase: raw.phase || 'lobby',
     turn: Number(raw.turn) || 0,
     autoGm: raw.autoGm !== false,
-    // 보안상 방장 키는 절대 디스크/외부 DB에서 복원하지 않는다.
+    // 보안상 방장 키(Gemini/OpenRouter)는 절대 디스크/외부 DB에서 복원하지 않는다.
     apiKey: null,
     keySource: serverKey ? 'server' : 'none',
+    openrouterKey: null,
+    openrouterModel: null,
     scene: raw.scene && typeof raw.scene === 'object'
       ? { title: raw.scene.title || '', summary: raw.scene.summary || '', location: raw.scene.location || '' }
       : { title: '', summary: '', location: '' },
