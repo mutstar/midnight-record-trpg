@@ -168,6 +168,11 @@ function titleCaseId() {
 // ────────────────────────────── 캐릭터 ──────────────────────────────
 
 const DEFAULT_FREE_STATS = { STR: 12, DEX: 12, CON: 12, INT: 12, WIS: 12, CHA: 12 };
+const DOOM_MAX_OPENING = 2;
+const DOOM_MAX_NORMAL = 3;
+const DOOM_MAX_CRISIS = 5;
+const DOOM_MIN_DELTA = -15;
+const DOOM_SAN_BREAK_PENALTY = 4;
 
 function pickSpriteClassId(seed) {
   const s = String(seed || '');
@@ -464,14 +469,14 @@ function buildSystemPrompt(room) {
         `모드: ${themeBrief(room)}`,
         '장르 자율성과 금기: 파티원 조합과 힌트에 진짜로 어울리는 장르와 문체(일상 코미디, 청춘 드라마, 본격 추리, SF 모험, 서바이벌, 판타지, 블랙코미디 등)를 스스로 정해 끝까지 일관되게 유지한다. 힌트에 초자연 언급이 없는데 억지로 괴물·귀신·악마·결계·부적·차원 틈새 같은 초자연 요소를 끼워 넣지 않는다.',
         '즉흥성(Yes, And): 플레이어가 예상 밖의 창의적이거나 엉뚱한 행동을 선언해도 막지 말고, 세계가 그 행동에 생생하게 반응하며 이야기가 새로운 방향으로 뻗어나가게 만든다.',
-        '수치 해석: HP는 체력·컨디션, SAN은 멘탈·평정심(당황·스트레스·충격 시 -1~-4, 휴식·농담·성공 시 +1~+3), DOOM은 이번 이야기의 위기·긴장도(0~100%)다. 급박한 실수·마감·갈등 고조 시 +1~+7, 해결·기지 발휘·안정 시 -1~-6.',
+        '수치 해석: HP는 체력·컨디션, SAN은 멘탈·평정심(당황·스트레스·충격 시 -1~-4, 휴식·농담·성공 시 +1~+3), 위기 지수(DOOM, 0~100%)는 이번 이야기의 누적 긴장도다. JSON의 "doomDelta"에는 누적값이 아니라 이번 턴 변화량만 적는다: 평범한 탐색·대화·판정 성공은 0(매 턴 습관적으로 올리지 않는다), 가벼운 실수·긴장 고조는 +1~+2, 큰 실패·직접 위기만 +3(대실패·큰 피해 시 최대 +5), 문제 해결·기지 발휘·안정·휴식 시에는 -1~-8로 적극 낮춘다.',
       ]
     : isFantasy
       ? [
           '너는 한국어 다크 판타지 TRPG의 게임마스터(GM)다.',
           `장르: ${themeBrief(room)}`,
           '톤: 중후하고 감각적인 다크 판타지 서사. 검과 마법, 낡은 맹세, 대가 있는 기적과 그림자를 생생한 감각(철 냄새, 비, 횃불, 돌바닥의 냉기)으로 묘사한다.',
-          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 광기·저주·심연 목격 시 -1~-6(안정 시 +1~+3). DOOM은 파멸의 징조·의식 진행 시 +1~+8, 저지·정화 시 -1~-5.',
+          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 광기·저주·심연 목격 시 -1~-5(안정 시 +1~+3). JSON의 "doomDelta"에는 누적값이 아니라 이번 턴 파멸도 변화량만 적는다: 평소 탐색·성공은 0, 경미한 징조·실수는 +1~+2, 큰 실패·의식 진전만 +3(대실패·심각한 위기 시 최대 +5), 저지·정화·휴식 시 -1~-8로 낮춘다.',
         ]
       : [
           '너는 한국어 TRPG 「자정기록(MIDNIGHT RECORD)」의 게임마스터(GM)다.',
@@ -479,7 +484,7 @@ function buildSystemPrompt(room) {
           '이 게임의 감성은 1990년대식 사건 파일·오래된 터미널 기록·1비트 크립티드 판화, 그리고 이토 준지와 WORLD OF HORROR가 만드는 “일상이 한 칸 어긋난” 기이한 미스터리 공포다.',
           '톤: 건조한 수사 보고체. 공포를 설명하지 말고 감각(소리·냄새·온도·질감·반복)과 규칙의 위반으로 보여준다. 괴물의 전모를 다 보여주지 않고, 이름을 붙이면 그 힘이 약해진다는 태도로 쓴다.',
           '무대는 2020년대 한국 — 비 내리는 골목, 폐병원, 재개발 빌라, 막차 지하철, 낡은 PC방, 지하 상가. 초자연은 늘 사소한 생활 사물에 붙어 온다.',
-          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 공포·목격·금기 접촉에 -1~-6(안정을 되찾으면 +1~+3). DOOM은 의식 진행·시간 경과·금기를 건드릴 때 +1~+8, 봉쇄·퇴마·후퇴로 -1~-5.',
+          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 공포·목격·금기 접촉에 -1~-5(안정을 되찾으면 +1~+3). JSON의 "doomDelta"에는 누적값이 아니라 이번 턴 파멸도 변화량만 적는다: 평소 수사·성공은 0, 경미한 징조·실수는 +1~+2, 금기 접촉·큰 실패만 +3(대실패·심각한 위기 시 최대 +5), 봉쇄·퇴마·후퇴·안정 시 -1~-8로 낮춘다.',
         ];
 
   const checkExample = isSandbox
@@ -502,7 +507,7 @@ function buildSystemPrompt(room) {
     `상태이상은 “${statusExamples}” 같은 짧은 한국어 명사, 최대 3개.`,
     '플레이어가 단서나 핵심 정보를 실제로 확보했을 때만 clues에 짧은 문장으로 넣는다(추측·복선은 넣지 않는다). 같은 단서를 반복하지 않는다.',
     '장기 기억 관리(storyMemory): 매 턴 현재까지의 세계관(world), 핵심 줄거리 요약(summary, 2~4문장), 주요 등장 NPC(npcs), 진행 중인 목표·복선(threads)을 최신 상태로 갱신해 앞뒤 모순과 설정 붕괴를 막는다.',
-    '인원 스케일링: 활성 인원이 많을수록 위협과 DOOM 상승폭을 키우고(권장 DOOM +1~+6), 1~2명뿐이면 DOOM 상승을 낮추고 회복·후퇴 기회를 늘린다. 피해를 한 명에게 몰아주지 않는다.',
+    '인원 스케일링: 이야기가 너무 일찍 붕괴하지 않도록 완만하게 호흡을 맞춘다. 1~2명뿐이면 평소 doomDelta를 0~+2로 낮게 유지하고 해결·회복(-2~-8) 기회를 넉넉히 주며, 3명 이상이어도 평소 +0~+3, 대실패·큰 위기만 최대 +5 이내로 조절한다. 피해를 한 명에게 몰아주지 않는다.',
     '후발 합류자가 있으면, 그들이 현재 장면의 단서·상황에 자연스럽게 들어오는 묘사를 1~2문장 포함한다(과거 장면을 반복 설명하지 않는다).',
     isSandbox
       ? 'mood는 이번 장면의 분위기다: calm(일상·평온) / mystery(호기심·탐색) / tense(긴장·추격) / horror(위기·압박) / otherworld(클라이맥스·반전). 장면마다 하나 고른다.'
@@ -518,7 +523,7 @@ function buildSystemPrompt(room) {
     `  "checks": [{"stat":"DEX","dc":13,"label":"구체적인 판정 행동명 (예: ${checkExample})","targetPlayerId":null,"reason":"성공·실패 시 달라지는 결과나 판정이 필요한 이유 한 줄"}],`,
     effectExample,
     '  "clues": ["확보한 단서 한 문장"],',
-    '  "doom": 2,',
+    '  "doomDelta": 0,',
     '  "location": "다음 장면이 벌어지는 구역 이름",',
     '  "zoneStates": [{"name":"장소명","state":"danger","note":"짧은 메모"}],',
     '  "worldPhase": "normal | eerie | otherworld",',
@@ -527,7 +532,7 @@ function buildSystemPrompt(room) {
     '  "addNodes": [{"name":"새 장소","state":"safe"}],',
     '  "suggestions": ["플레이어가 이어서 시도할 만한 행동", "또 하나", "색다른 선택지"]',
     '}',
-    'checks/effects/clues/suggestions/initialZones가 없으면 빈 배열, doom 변화가 없으면 0으로 둔다. 이야기가 완결되면 ending("victory" | "doom" | "open"), endingTitle, endingText를 채워 엔딩을 낼 수 있다. playerId는 파티 목록의 id를 그대로 쓴다.',
+    'checks/effects/clues/suggestions/initialZones가 없으면 빈 배열, doomDelta는 이번 턴 변화량(-15~+5, 누적 총합 금지 · 변화 없으면 0)만 적는다. 이야기가 완결되면 ending("victory" | "doom" | "open"), endingTitle, endingText를 채워 엔딩을 낼 수 있다. playerId는 파티 목록의 id를 그대로 쓴다.',
   ].join('\n');
 }
 
@@ -585,7 +590,7 @@ function buildPrompt(room, mode = 'turn') {
     `[조사 구역] ${room.zones.map((z) => `${z.name}${z.discovered === false ? '(미확인/안개)' : ''}${z.state !== 'safe' ? `[${z.state}]` : ''}`).join(' · ')}`,
     `[진행] ${room.turn}번째 장면 · 활성 인원 ${active.length}명`,
     room.doom
-      ? `[${isSandbox ? '위기·긴장도' : '파멸도/위기도'}] ${room.doom}%${room.doom >= 80 ? ' (임계 근접 — 이번 턴 100%에 도달하면 ending:"doom", endingTitle, endingText를 완결된 결말 문장으로 꼭 채워라)' : ''}`
+      ? `[${isSandbox ? '위기·긴장도' : '파멸도/위기도'}] 현재 누적 ${room.doom}% (중요: JSON의 doomDelta에는 누적값이 아니라 이번 턴 증감량 -15~+5만 적어라)${room.doom >= 92 ? ' — 임계 직전: 이번 턴 100%에 도달하면 ending:"doom", endingTitle, endingText를 완결된 결말 문장으로 꼭 채워라' : ''}`
       : '',
     '',
     '[파티]',
@@ -631,7 +636,7 @@ function buildPrompt(room, mode = 'turn') {
       isSandbox
         ? '[지시] 시나리오가 없는 완전 즉흥 TRPG의 첫 막을 열어라! 위 파티원들의 이름·직업·특기 조합이 자연스럽게 얽히는 오리지널 세계관·장르·사건을 즉석에서 창작하고, 각 캐릭터가 지금 어디서 무엇을 하고 있는지 감각적으로 배치하라. 마지막 문장은 플레이어들이 바로 첫 행동을 선언할 수 있게 열린 갈고리(Hook)로 끝낸다.'
         : '[지시] 사건의 오프닝 장면을 연출하라. 파티가 사건에 발을 들이는 순간을 감각적으로 보여주고, 각 조사자가 지금 어디서 무엇을 하고 있는지 한 줄씩 자연스럽게 배치하라. 아직 판정은 요구하지 않아도 된다. 마지막 문장은 플레이어들이 바로 행동할 수 있는 여지를 남긴다.',
-      `[인원] 활성 ${active.length}명. 그 수에 맞춰 위협의 규모와 DOOM 초기 압박을 조절하라.`,
+      `[인원] 활성 ${active.length}명. 오프닝에서는 doomDelta를 0~+2 이내로 낮게 시작하고, 인원에 맞춰 위협 규모를 조절하라.`,
       isSandbox
         ? '[백지 창작 필수 필드] "roomTitle"에 이 이야기에 어울리는 매력적인 한국어 제목을 짓고, "initialZones"에 이 무대의 핵심 장소 5~6개 이름(앞 3개는 바로 이동 가능, 나머지는 앞으로 열릴 미확인 장소)을 채워라. "location"은 "initialZones" 첫 3개 중 하나로 지정하고, "storyMemory"에 창작한 세계관·초기 줄거리·핵심 NPC·초기 목표를 기록하라.'
         : '[맵] "location"에 오프닝이 벌어지는 구역 이름을 넣어라(구역 목록 중 하나, 또는 새 구역 이름). 처음에는 일부 구역만 밝혀져 있으니, 조사가 나아가며 "unlockLocations"로 잠긴 구역을 열어라. "storyMemory"도 초기 상태를 채워라.',
@@ -660,7 +665,7 @@ function buildPrompt(room, mode = 'turn') {
       ''
     );
     parts.push(
-      `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 DOOM 상승폭과 위협 난이도를 조절하고, "storyMemory"를 이번 장면까지 반영해 최신으로 갱신하라.`,
+      `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 위협 난이도를 조절하되, 평범한 탐색·대화·성공 턴에는 doomDelta를 0(해결·안정 시 음수)으로 두고 명백한 실패·위기일 때만 +1~+3(대실패·큰 피해 시 최대 +5)으로 완만하게 조절하라. "storyMemory"를 이번 장면까지 반영해 최신으로 갱신하라.`,
       '[맵] 장면이 다른 구역으로 옮겨가면 "location"에 그 구역 이름을 넣고, 위험이나 단서가 생긴 구역은 "zoneStates"로 표시하라. 새 장소를 열면 "unlockLocations"(기존 구역 해금) 또는 "addNodes"(새 구역 추가)를 써서 지도를 넓혀라.',
       isSandbox
         ? '[분위기 단계] 상황의 긴장감이 변하면 "worldPhase"를 normal/eerie/otherworld 중에서 골라라.'
@@ -774,7 +779,21 @@ function normalizeGmPayload(raw, room) {
         .slice(0, 3)
     : [];
 
-  const doom = Number.isFinite(Number(obj.doom)) ? clampInt(obj.doom, -30, 30, 0) : 0;
+  const rawDoomVal = obj.doomDelta !== undefined && obj.doomDelta !== null ? obj.doomDelta : obj.doom;
+  let doom = 0;
+  if (rawDoomVal !== undefined && rawDoomVal !== null && rawDoomVal !== '' && Number.isFinite(Number(rawDoomVal))) {
+    let delta = Math.round(Number(rawDoomVal));
+    const curDoom = room ? clampInt(room.doom, 0, 100, 0) : 0;
+    // AI가 변화량 대신 현재 누적치 근처의 총합(예: 현재 64%인데 68 또는 60 반환)을 적어 낸 경우 변화량으로 자동 보정
+    if (curDoom >= 12 && delta >= 10 && delta <= 100 && delta >= curDoom - 15) {
+      delta = delta - curDoom;
+    }
+    const hadFumble = Boolean(room && Array.isArray(room.checks) && room.checks.some((c) => c && c.resolved && c.resolved.fumble));
+    const hadSevereHit = effects.some((e) => e.hp <= -3 || e.san <= -4);
+    const isOpening = Boolean(room && room.turn === 0);
+    const maxUp = isOpening ? DOOM_MAX_OPENING : hadFumble || hadSevereHit ? DOOM_MAX_CRISIS : DOOM_MAX_NORMAL;
+    doom = clampInt(delta, DOOM_MIN_DELTA, maxUp, 0);
+  }
 
   const location = cleanText(String(obj.location || ''), 16);
 
@@ -1080,7 +1099,7 @@ function applyGmResult(room, result) {
     if (target.san.cur === 0 && sanBefore > 0) {
       if (!target.status.includes('정신붕괴')) target.status.push('정신붕괴');
       const broken = `${target.name} 의 이성이 무너졌다. (SAN 0) — 파멸도가 오른다.`;
-      room.doom = Math.min(100, room.doom + 10);
+      room.doom = Math.min(100, room.doom + DOOM_SAN_BREAK_PENALTY);
       systemLines.push(broken);
       room.log.push(systemEntry(broken, 'down'));
     }
@@ -1244,6 +1263,11 @@ module.exports = {
   CLASSES,
   CLASS_MAP,
   DEFAULT_FREE_STATS,
+  DOOM_MAX_OPENING,
+  DOOM_MAX_NORMAL,
+  DOOM_MAX_CRISIS,
+  DOOM_MIN_DELTA,
+  DOOM_SAN_BREAK_PENALTY,
   cleanText,
   cleanMultiline,
   clampInt,

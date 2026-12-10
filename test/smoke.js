@@ -794,7 +794,7 @@ async function main() {
       checks: [{ stat: 'WIS', dc: 14, label: '벽 안쪽의 소리를 듣는다', targetPlayerId: g1.id }],
       effects: [{ playerId: g1.id, hp: -1, san: -3, status_add: ['공포'], note: '벽에서 손이 나왔다' }],
       clues: ['벽지 아래에서 피 묻은 손도장이 발견되었다'],
-      doom: 6,
+      doomDelta: 6,
       location: '지하실',
       zoneStates: [{ name: '거실', state: 'danger', note: '벽이 부풀어 있다' }],
       worldPhase: 'otherworld',
@@ -812,7 +812,7 @@ async function main() {
     G.applyGmResult(room3, normalized);
     check('SAN 감소 반영', g1.san.cur === sanBefore - 3, `${sanBefore} → ${g1.san.cur}`);
     check('상태이상 반영', g1.status.includes('공포'));
-    check('파멸도 상승', room3.doom === 6, String(room3.doom));
+    check('파멸도 상승 (평소 턴 상한 +3% 캡 적용)', room3.doom === 3, String(room3.doom));
     check('단서 저장', room3.clues.length === 1 && room3.clues[0].text.includes('손도장'));
     check('mood 저장', room3.mood === 'horror');
     check('세계상 전환', room3.worldPhase === 'otherworld');
@@ -845,20 +845,46 @@ async function main() {
     check('판정 완료 시 프롬프트에 [이번 턴 판정 결과] 명시 주입',
       checkPrompt.user.includes('[이번 턴 판정 결과]') && checkPrompt.user.includes('2d10(4+6)+1 = 11 (실패)'));
 
-    console.log('\n[11] 단위: 파멸도에 따른 세계상 자동 전환');
+    console.log('\n[11] 단위: 파멸도 페이싱 상한 · 누적값 오입력 보정 · 세계상 자동 전환');
     const room4 = G.createRoom({ name: '파멸', theme: 'occult' });
     room4.code = '333333';
     const h1 = G.addPlayer(room4, G.buildCharacter({ name: 'D', classId: 'guard' }));
     room4.phase = 'playing';
-    const doomPayload = G.normalizeGmPayload(
-      JSON.stringify({ narration: '복도가 길어진다.', doom: 30, effects: [{ playerId: h1.id, hp: 0 }] }),
-      room4
-    );
-    G.applyGmResult(room4, doomPayload);
-    G.applyGmResult(room4, { ...doomPayload, narration: '또 한 번.', doom: 30, effects: [] });
-    check('파멸도 55 이상 → eerie 자동 전환', room4.worldPhase === 'eerie', room4.worldPhase);
-    G.applyGmResult(room4, { ...doomPayload, narration: '문이 사라진다.', doom: 30, effects: [] });
+    room4.turn = 0;
+    const openDoom = G.normalizeGmPayload(JSON.stringify({ narration: '오프닝.', doomDelta: 12 }), room4);
+    check('오프닝 턴 위기 상승 상한 +2% 캡', openDoom.doom === 2, String(openDoom.doom));
+    room4.turn = 3;
+    const normDoom = G.normalizeGmPayload(JSON.stringify({ narration: '평소 실수.', doomDelta: 15 }), room4);
+    check('평소 턴 위기 상승 상한 +3% 캡', normDoom.doom === 3, String(normDoom.doom));
+    room4.checks = [{ id: 'c1', stat: 'DEX', dc: 12, label: '회피', resolved: { fumble: true, success: false } }];
+    const fumbleDoom = G.normalizeGmPayload(JSON.stringify({ narration: '대실패 위기.', doomDelta: 15 }), room4);
+    check('대실패(1+1) 긴급 턴 위기 상승 상한 +5% 캡', fumbleDoom.doom === 5, String(fumbleDoom.doom));
+    room4.checks = [];
+
+    room4.doom = 64;
+    const absUp = G.normalizeGmPayload(JSON.stringify({ narration: '누적값 70 오입력.', doom: 70 }), room4);
+    const absSame = G.normalizeGmPayload(JSON.stringify({ narration: '누적값 64 유지.', doom: 64 }), room4);
+    const absDown = G.normalizeGmPayload(JSON.stringify({ narration: '누적값 58 하락.', doom: 58 }), room4);
+    const explicitRelief = G.normalizeGmPayload(JSON.stringify({ narration: '위기 해소.', doomDelta: -8 }), room4);
+    check('누적값 오입력 보정 (64→70은 +3 캡, 64→64는 0, 64→58은 -6, 명시 하락 -8)',
+      absUp.doom === 3 && absSame.doom === 0 && absDown.doom === -6 && explicitRelief.doom === -8,
+      JSON.stringify({ absUp: absUp.doom, absSame: absSame.doom, absDown: absDown.doom, explicitRelief: explicitRelief.doom }));
+
+    room4.doom = 0;
+    room4.worldPhase = 'normal';
+    const baseNarr = { ...normDoom, narration: '복도가 길어진다.', effects: [] };
+    room4.doom = 53;
+    G.applyGmResult(room4, { ...baseNarr, doom: 3 });
+    check('파멸도 55 이상 → eerie 자동 전환', room4.worldPhase === 'eerie', `${room4.doom}% ${room4.worldPhase}`);
+    room4.doom = 83;
+    G.applyGmResult(room4, { ...baseNarr, narration: '문이 사라진다.', doom: 3 });
     check('파멸도 85 이상 → otherworld 자동 전환', room4.worldPhase === 'otherworld', `${room4.doom}% ${room4.worldPhase}`);
+
+    h1.san.cur = 2;
+    room4.doom = 40;
+    const sanBreak = G.normalizeGmPayload(JSON.stringify({ narration: '정신 붕괴.', doomDelta: 0, effects: [{ playerId: h1.id, san: -2 }] }), room4);
+    G.applyGmResult(room4, sanBreak);
+    check('SAN 0 정신붕괴 추가 위기 상승 완화 (+4%)', room4.doom === 44, String(room4.doom));
 
     console.log('\n[12] 단위: 귓속말 · 종결 보고서');
     const room5 = G.createRoom({ name: '종결 단위', theme: 'occult' });
@@ -901,12 +927,13 @@ async function main() {
     room6.code = '555555';
     G.addPlayer(room6, G.buildCharacter({ name: '서하', classId: 'medium' }));
     room6.phase = 'playing';
-    room6.doom = 96;
+    room6.turn = 10;
+    room6.doom = 97;
     const longDoomNarr =
       '알바생의 살벌한 눈빛과 함께 편의점의 형광등이 미친듯이 깜빡이며 백색 소음이 귓가를 때립니다. ' +
       '밖에서는 거대한 영혼 도장이 결계의 마지막 남은 부적들을 일제히 박살 내며 굉음을 내뿜고 있습니다. ' +
       '벼랑 끝에 몰린 동인의 뺨 위로 붉은 볼펜 자국에서 따끔한 통증이 피어오르고, 알바생은 더 이상 물러설 곳이 없다는 듯 마지막 인장을 바닥에 내리찍었습니다.';
-    const doomPayload2 = G.normalizeGmPayload(JSON.stringify({ narration: longDoomNarr, doom: 6 }), room6);
+    const doomPayload2 = G.normalizeGmPayload(JSON.stringify({ narration: longDoomNarr, doomDelta: 4 }), room6);
     G.applyGmResult(room6, doomPayload2);
     check('파멸도 100 → doom 엔딩', room6.ending && room6.ending.type === 'doom' && room6.doom === 100,
       JSON.stringify({ ending: room6.ending && room6.ending.type, doom: room6.doom }));
