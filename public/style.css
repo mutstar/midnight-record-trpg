@@ -1427,28 +1427,24 @@ body[data-world="otherworld"] .dnf-map-stage { box-shadow: inset 0 0 30px var(--
   height: 100%;
   display: block;
   object-fit: cover;
-  opacity: 0.34;
-  filter: saturate(0.96);
+  opacity: 0.62;
+  filter: saturate(1.04);
   transition: opacity 300ms ease;
 }
 :root[data-theme="light"] .illus-stage img,
 :root[data-theme="light"] .illus-stage svg {
-  opacity: 0.28;
-  filter: saturate(0.88) contrast(0.96);
+  opacity: 0.54;
+  filter: saturate(0.98) contrast(0.98);
 }
 .illus-stage::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(90deg, rgba(17, 21, 28, 0.82) 0%, rgba(17, 21, 28, 0.56) 56%, rgba(17, 21, 28, 0.24) 100%),
-    linear-gradient(180deg, rgba(17, 21, 28, 0.38) 0%, rgba(17, 21, 28, 0.06) 46%, rgba(17, 21, 28, 0.44) 100%);
+  background: linear-gradient(90deg, rgba(15, 18, 25, 0.64) 0%, rgba(15, 18, 25, 0.42) 56%, rgba(15, 18, 25, 0.18) 100%);
 }
 :root[data-theme="light"] .illus-stage::after {
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, 0.84) 0%, rgba(255, 255, 255, 0.62) 56%, rgba(255, 255, 255, 0.28) 100%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.08) 46%, rgba(255, 255, 255, 0.44) 100%);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.60) 0%, rgba(255, 255, 255, 0.36) 56%, rgba(255, 255, 255, 0.14) 100%);
 }
 .illus-actions {
   margin-left: auto;
@@ -1531,13 +1527,18 @@ body[data-mood="otherworld"] .panel-case { border-color: var(--blood); }
   line-height: 1.88;
   color: var(--ink);
   max-width: min(100%, 840px);
-  padding: 4px 0 6px 16px;
-  background: var(--narration-bg);
+  padding: 10px 16px;
+  background: rgba(15, 18, 25, 0.56);
+  backdrop-filter: blur(2px);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
   border-left: 2px solid var(--blood);
   white-space: normal;
   word-break: keep-all;
   overflow-wrap: break-word;
   position: relative;
+}
+:root[data-theme="light"] .entry.narration {
+  background: rgba(255, 255, 255, 0.72);
 }
 .entry.narration .n-kicker {
   display: block;
