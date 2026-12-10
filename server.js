@@ -91,6 +91,7 @@ function triggerSceneIllustration(room, { forceAi = false, narration = '' } = {}
     location: base.location,
     mood: room.mood || 'calm',
     theme: room.theme,
+    world: (room.storyMemory && room.storyMemory.world) || (room.storySeed && room.storySeed.label) || '',
   };
 
   generateIllustration(promptArgs)

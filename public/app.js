@@ -336,7 +336,7 @@
       } else if (k === 'doom') {
         flash('fx-flash-doom', 640);
         pulseTarget('.doom-box', 'fx-shake-soft', 380);
-        const dm = txt.match(/파멸도\s*(\d+)%\s*→\s*(\d+)%/);
+        const dm = txt.match(/(?:파멸도|위기 지수)\s*(\d+)%\s*→\s*(\d+)%/);
         if (dm && Number(dm[2]) > Number(dm[1])) floatPop(`위기 +${Number(dm[2]) - Number(dm[1])}%`, 'doom');
       } else if (k === 'move') {
         Sound.step();
@@ -1008,7 +1008,10 @@
     if (!room || state.view !== 'room') return;
 
     $('#room-name').textContent = room.name;
-    $('#room-theme').textContent = room.themeLabel;
+    $('#room-theme').textContent =
+      room.theme === 'sandbox' && room.storySeed && room.storySeed.label
+        ? `${room.themeLabel} · ${room.storySeed.label}`
+        : room.themeLabel;
     $('#room-code').textContent = room.code;
     $('#room-phase').textContent = room.phase === 'playing' ? `장면 ${room.turn}` : '대기 중';
     $('#party-count').textContent = `${room.players.length}/${room.maxPlayers}`;
@@ -1107,7 +1110,7 @@
               <span class="bar-num">${p.hp.cur}/${p.hp.max}</span>
             </div>
             <div class="bar-row">
-              <span class="bar-tag">이성</span>
+              <span class="bar-tag">${room.theme === 'occult' ? '이성' : '멘탈'}</span>
               <span class="bar"><i class="san-fill ${sanPct <= 30 ? 'low' : ''}" style="width:${sanPct}%"></i></span>
               <span class="bar-num">${p.san.cur}/${p.san.max}</span>
             </div>
@@ -1123,12 +1126,19 @@
     if (!room.players.length) list.innerHTML = '<p class="check-empty">아직 조사자가 없다.</p>';
   }
 
-  function doomLabel(doom) {
-    if (doom >= 90) return '파멸 직전 — 세계가 당신을 알아본다';
-    if (doom >= 75) return '임박 — 규칙이 무너지고 있다';
-    if (doom >= 50) return '침식 — 대가가 몸에 새겨진다';
-    if (doom >= 25) return '균열 — 일상이 벌어지기 시작했다';
-    return '안정 — 아직 규칙이 통한다';
+  function doomLabel(doom, theme) {
+    if (theme === 'occult') {
+      if (doom >= 90) return '파멸 직전 — 세계가 당신을 알아본다';
+      if (doom >= 75) return '임박 — 규칙이 무너지고 있다';
+      if (doom >= 50) return '침식 — 대가가 몸에 새겨진다';
+      if (doom >= 25) return '균열 — 일상이 벌어지기 시작했다';
+      return '안정 — 아직 규칙이 통한다';
+    }
+    if (doom >= 90) return '임계 — 마지막 결단이 필요하다';
+    if (doom >= 75) return '위기 — 지금이 흐름을 뒤집을 승부처';
+    if (doom >= 50) return '고조 — 예상치 못한 변수가 겹친다';
+    if (doom >= 25) return '긴장 — 사건이 본격적으로 굴러간다';
+    return '안정 — 여유롭게 상황을 살피고 있다';
   }
 
   function renderDoom(room) {
@@ -1138,7 +1148,7 @@
     fill.style.width = `${doom}%`;
     fill.className = `doom-fill${doom >= 75 ? ' danger' : doom >= 40 ? ' warn' : ''}`;
     const st = $('#doom-state');
-    st.textContent = doomLabel(doom);
+    st.textContent = doomLabel(doom, room.theme);
     st.className = `doom-state${doom >= 75 ? ' danger' : doom >= 40 ? ' warn' : ''}`;
   }
 
@@ -1389,7 +1399,10 @@
     const phaseEl = $('#map-phase');
     const phase = room.worldPhase || 'normal';
     if (phaseEl) {
-      phaseEl.textContent = phase === 'otherworld' ? '이면세계' : phase === 'eerie' ? '기이' : '현실';
+      phaseEl.textContent =
+        room.theme === 'occult'
+          ? phase === 'otherworld' ? '이면세계' : phase === 'eerie' ? '기이' : '현실'
+          : phase === 'otherworld' ? '절정' : phase === 'eerie' ? '전개' : '일상';
       phaseEl.className = `map-phase ${phase}`;
     }
     document.body.dataset.world = phase;

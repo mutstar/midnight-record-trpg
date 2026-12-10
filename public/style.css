@@ -381,6 +381,9 @@ textarea { resize: vertical; line-height: 1.55; }
   padding: 2px;
   gap: 2px;
 }
+.segmented-genres {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .seg {
   border: 1px solid transparent;
   border-radius: var(--r-xs);

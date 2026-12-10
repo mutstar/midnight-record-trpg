@@ -46,6 +46,7 @@ function serializeRoom(room) {
     zones: Array.isArray(room.zones) ? room.zones.map((z) => ({ ...z })) : [],
     worldPhase: room.worldPhase || 'normal',
     mood: room.mood || 'calm',
+    storySeed: room.storySeed && typeof room.storySeed === 'object' ? { ...room.storySeed } : null,
     storyMemory: room.storyMemory
       ? {
           world: room.storyMemory.world || '',
@@ -124,6 +125,7 @@ function hydrateRoom(raw, { serverKey = false } = {}) {
     zones: Array.isArray(raw.zones) ? raw.zones.map((z) => ({ ...z })) : [],
     worldPhase: raw.worldPhase || 'normal',
     mood: raw.mood || 'calm',
+    storySeed: raw.storySeed && typeof raw.storySeed === 'object' ? { ...raw.storySeed } : null,
     storyMemory: raw.storyMemory && typeof raw.storyMemory === 'object'
       ? {
           world: String(raw.storyMemory.world || ''),

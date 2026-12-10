@@ -173,25 +173,37 @@ function friendlyError(err) {
   return `AI GM 호출 실패: ${err && err.message ? err.message : '알 수 없는 오류'}`;
 }
 
-async function generateIllustration({ apiKey, roomTitle, sceneTitle, narration, location, mood, theme }) {
+async function generateIllustration({ apiKey, roomTitle, sceneTitle, narration, location, mood, theme, world }) {
   if (!apiKey) return null;
-  const moodDesc = {
-    calm: 'quiet atmospheric lighting, cinematic editorial illustration',
-    mystery: 'moody noir lighting, subtle intrigue, cool slate shadows',
-    tense: 'dramatic chiaroscuro lighting, high tension moment',
-    horror: 'eerie nocturnal atmosphere, stark shadows, unsettling stillness',
-    otherworld: 'surreal crimson and indigo twilight, liminal space atmosphere',
-  }[mood] || 'cinematic editorial illustration';
+  const isOccult = theme === 'occult';
+  const moodDesc = isOccult
+    ? ({
+        calm: 'quiet moody evening lighting, atmospheric editorial illustration',
+        mystery: 'moody noir lighting, subtle intrigue, cool slate shadows',
+        tense: 'dramatic chiaroscuro lighting, high tension moment',
+        horror: 'eerie nocturnal atmosphere, stark shadows, unsettling stillness',
+        otherworld: 'surreal crimson and indigo twilight, liminal space atmosphere',
+      }[mood] || 'cinematic editorial illustration')
+    : ({
+        calm: 'warm inviting daylight or golden-hour lighting, lively expressive editorial book illustration, vibrant natural colors',
+        mystery: 'crisp cinematic lighting, intriguing story moment, rich detail without horror clichés',
+        tense: 'dynamic energetic action lighting, vivid contrast, dramatic storytelling angle',
+        horror: 'high-stakes dramatic lighting, urgent crisis atmosphere',
+        otherworld: 'breathtaking cinematic climax lighting, rich vivid colors, sweeping composition',
+      }[mood] || 'warm vibrant editorial book illustration');
 
   const snippet = String(narration || '').replace(/\s+/g, ' ').trim().slice(0, 340);
   const prompt = [
-    'Create a single wide 16:9 atmospheric editorial book illustration depicting the key situation of this Korean tabletop RPG story.',
+    'Create a single wide 16:9 editorial book illustration depicting the key situation of this Korean tabletop RPG story.',
     `Story title: ${roomTitle || 'Untitled Story'}`,
+    world ? `Genre & world: ${world}` : '',
     sceneTitle ? `Current scene: ${sceneTitle}` : '',
     location ? `Location: ${location}` : '',
     `Visual mood: ${moodDesc}`,
     snippet ? `Situation summary: ${snippet}` : '',
-    'Style: refined painterly ink-and-wash graphic novel illustration, rich environmental storytelling, strong focal composition.',
+    isOccult
+      ? 'Style: refined painterly ink-and-wash graphic novel illustration, rich environmental storytelling, strong focal composition.'
+      : 'Style: expressive Studio Ghibli / modern editorial graphic novel illustration, natural vivid palette matching the story genre and time of day (do NOT make it dark horror unless the scene explicitly calls for it).',
     'STRICT RULE: absolutely NO text, NO letters, NO speech bubbles, NO UI elements, NO watermarks.',
   ].filter(Boolean).join('\n');
 

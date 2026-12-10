@@ -988,8 +988,47 @@ async function main() {
       sbTurnPrompt.user.includes('AI 스토리 기억 노트') && sbTurnPrompt.user.includes('점장 로봇 K-9'));
 
     const sbHydrated = hydrateRoom(serializeRoom(sbRoom));
-    check('영속화 직렬화·복원 시 customClass·storyMemory 보존',
-      sbHydrated.players[0].customClass === '우주선 정비사' && sbHydrated.storyMemory.npcs[0].includes('K-9'));
+    check('영속화 직렬화·복원 시 customClass·storyMemory·storySeed 보존',
+      sbHydrated.players[0].customClass === '우주선 정비사' &&
+      sbHydrated.storyMemory.npcs[0].includes('K-9') &&
+      Boolean(sbHydrated.storySeed && sbHydrated.storySeed.id === sbRoom.storySeed.id));
+
+    // 다장르 다양성 & 비오컬트 프롬프트 정화 검증
+    {
+      const genreSet = new Set();
+      for (let i = 0; i < 24; i += 1) {
+        const s = G.pickStorySeed('sandbox', '');
+        if (s && s.id) genreSet.add(s.id);
+      }
+      check('AI 랜덤(sandbox) 장르 룰렛 다장르 다양성 확보 (24회 추첨 중 4개 이상 장르 출현)', genreSet.size >= 4, [...genreSet].join(', '));
+
+      const comRoom = G.createRoom({ name: '', theme: 'comedy', hint: '' });
+      comRoom.code = '666667';
+      G.addPlayer(comRoom, G.buildCharacter({ name: '김동인', customClass: '편의점 점장' }));
+      const comPrompt = G.buildPrompt(comRoom, 'opening');
+      check('일상·코미디 프롬프트에서 SAN·파멸도·오컬트 용어 완전 분리 및 멘탈/무대 장소 사용',
+        !comPrompt.user.includes('SAN ') &&
+        !comPrompt.user.includes('파멸도') &&
+        !comPrompt.user.includes('[조사 구역]') &&
+        comPrompt.user.includes('멘탈 ') &&
+        comPrompt.user.includes('[무대 장소]') &&
+        comPrompt.system.includes('이번 세션 장르 디렉션'));
+
+      const comTurn = G.normalizeGmPayload(
+        JSON.stringify({ narration: '본사 암행 감사관이 삼각김밥 코너를 노려본다.', doomDelta: 2, worldPhase: 'eerie', mood: 'tense' }),
+        comRoom
+      );
+      const comApplied = G.applyGmResult(comRoom, comTurn);
+      check('비오컬트 테마는 로그에 파멸도/이면세계 대신 위기 지수·전개 단계 표기',
+        comApplied.lines.some((l) => l.includes('위기 지수')) &&
+        comApplied.lines.some((l) => l.includes('전개 단계 — 전개')) &&
+        !comApplied.lines.some((l) => l.includes('파멸도') || l.includes('세계의 결')),
+        JSON.stringify(comApplied.lines));
+
+      const lobbyHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+      check('로비 장르 선택 6종(AI 랜덤·일상코미디·추리스릴러·판타지모험·SF서바이벌·오컬트공포) 마크업 반영',
+        ['sandbox', 'comedy', 'mystery', 'fantasy', 'scifi', 'occult'].every((id) => lobbyHtml.includes(`data-theme="${id}"`)));
+    }
 
     const openEnd = G.normalizeGmPayload(
       JSON.stringify({ narration: '셔틀이 어둠 속으로 미끄러져 나갔다.', ending: 'open', endingTitle: '다음 정거장으로', endingText: '여정은 계속된다.' }),

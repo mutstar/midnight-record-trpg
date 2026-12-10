@@ -20,11 +20,109 @@ const STATS = [
 const STAT_IDS = STATS.map((s) => s.id);
 
 const THEMES = [
-  { id: 'sandbox', label: 'AI 전권 위임' },
-  { id: 'occult', label: '현대 오컬트' },
-  { id: 'fantasy', label: '다크 판타지' },
+  { id: 'sandbox', label: 'AI 랜덤' },
+  { id: 'comedy', label: '일상·코미디' },
+  { id: 'mystery', label: '추리·스릴러' },
+  { id: 'fantasy', label: '판타지·모험' },
+  { id: 'scifi', label: 'SF·서바이벌' },
+  { id: 'occult', label: '오컬트·공포' },
   { id: 'free', label: '자유' },
 ];
+
+const SANDBOX_GENRES = [
+  {
+    id: 'comedy',
+    label: '생활 시트콤·코미디',
+    brief: '개성 넘치는 손님·동료·이웃과 얽히는 경쾌한 일상 시트콤. 엉뚱한 해프닝, 유쾌한 오해, 재치 있는 말싸움과 임기응변으로 웃음을 만든다.',
+  },
+  {
+    id: 'biz',
+    label: '열혈 경영·라이벌 대결',
+    brief: '경쟁자와의 매출·인기 승부, 까다로운 VIP 대응, 기발한 이벤트나 홍보 작전으로 판을 뒤집는 통쾌한 경영·성장 활극.',
+  },
+  {
+    id: 'drama',
+    label: '청춘·휴먼 드라마',
+    brief: '평범한 공간에서 스쳐 지나가는 사람들의 사연, 뜻밖의 인연, 따뜻한 연대와 선택이 여운을 남기는 현대 휴먼 드라마.',
+  },
+  {
+    id: 'detective',
+    label: '현실 추리·두뇌 미스터리',
+    brief: '초자연 요소 없이 오직 단서·알리바이·인간 심리와 치밀한 관찰력으로 사건의 진실을 파헤치는 웰메이드 현실 추리극.',
+  },
+  {
+    id: 'heist',
+    label: '유쾌한 작전·케이퍼극',
+    brief: '우연히 휘말린 비밀 거래나 기상천외한 의뢰 속에서 치밀한 작전·연기·임기응변으로 목표를 달성하는 속도감 있는 케이퍼/첩보 활극.',
+  },
+  {
+    id: 'blackcomedy',
+    label: '블랙코미디·나비효과 소동',
+    brief: '사소한 실수나 작은 거짓말 하나가 눈덩이처럼 커지며 기상천외하게 꼬여가는 유쾌하고 아이러니한 대소동극.',
+  },
+  {
+    id: 'adventure',
+    label: '유쾌한 판타지·모험활극',
+    brief: '톡톡 튀는 마법·길드·뜻밖의 의뢰·개성 강한 동료들과 함께 유쾌하게 펼쳐지는 밝고 흥미진진한 판타지 모험극.',
+  },
+  {
+    id: 'scifi',
+    label: '레트로 SF·미래 소동',
+    brief: '엉뚱한 발명품, 오작동하는 AI 로봇, 잘못 배달된 미래 소포, 시간 왜곡 등 상상력 넘치는 밝고 유쾌한 SF 어드벤처.',
+  },
+];
+
+const OPENING_TIMES = [
+  '햇살이 화창하게 비치는 토요일 오전 10시',
+  '손님이 북적이기 시작하는 평일 점심 12시 20분',
+  '노을빛이 길게 번지는 금요일 오후 5시 40분',
+  '동네 축제로 떠들썩한 주말 오후 2시',
+  '상쾌한 바람이 부는 일요일 아침 9시',
+  '퇴근 인파로 활기찬 수요일 저녁 7시',
+  '첫눈이 가볍게 흩날리는 포근한 겨울 오후 3시',
+  '막 오픈 준비를 마친 맑은 월요일 아침 8시 30분',
+];
+
+function pickStorySeed(theme, hint = '') {
+  if (theme === 'occult') return null;
+  const timeOfDay = OPENING_TIMES[crypto.randomInt(0, OPENING_TIMES.length)];
+  if (theme === 'comedy') {
+    const pool = SANDBOX_GENRES.filter((g) => ['comedy', 'biz', 'blackcomedy', 'drama'].includes(g.id));
+    const g = pool[crypto.randomInt(0, pool.length)];
+    return { ...g, timeOfDay };
+  }
+  if (theme === 'mystery') {
+    const pool = SANDBOX_GENRES.filter((g) => ['detective', 'heist'].includes(g.id));
+    const g = pool[crypto.randomInt(0, pool.length)];
+    return { ...g, timeOfDay };
+  }
+  if (theme === 'fantasy') {
+    return {
+      id: 'fantasy',
+      label: '판타지·모험',
+      brief: '검과 마법, 길드와 퀘스트, 개성 강한 NPC와 뜻밖의 의뢰가 살아 숨 쉬는 모험 판타지. 어둡고 무겁기만 하기보다 경쾌한 모험과 드라마를 균형 있게 펼친다.',
+      timeOfDay,
+    };
+  }
+  if (theme === 'scifi') {
+    return {
+      id: 'scifi',
+      label: 'SF·서바이벌',
+      brief: '우주선·미래 도시·시간 소동·미지의 섬·첨단 기술 등 흥미진진한 SF와 생존 모험. 기지와 협동으로 위기를 돌파하는 재미를 살린다.',
+      timeOfDay,
+    };
+  }
+  if (theme === 'free') {
+    return {
+      id: 'free',
+      label: '자유 창작',
+      brief: hint ? `사용자가 제시한 힌트("${hint}")의 장르와 분위기를 최우선으로 충실히 살린다.` : SANDBOX_GENRES[crypto.randomInt(0, SANDBOX_GENRES.length)].brief,
+      timeOfDay,
+    };
+  }
+  const picked = SANDBOX_GENRES[crypto.randomInt(0, SANDBOX_GENRES.length)];
+  return { ...picked, timeOfDay };
+}
 
 const CLASSES = [
   {
@@ -78,9 +176,12 @@ const CLASS_MAP = Object.fromEntries(CLASSES.map((c) => [c.id, c]));
 
 const ZONE_NAMES = {
   sandbox: ['시작 지점', '인근 구역', '숨겨진 공간', '미지의 구역 1', '미지의 구역 2', '미지의 구역 3'],
+  comedy: ['메인 공간', '휴게실', '앞거리', '창고', '건너편 가게', '옥상'],
+  mystery: ['사건 현장', '로비', '사무실', 'CCTV실', '비상계단', '뒷길'],
+  scifi: ['중앙 갑판', '제어실', '정비고', '화물칸', '통신실', '외부 에어록'],
   occult: ['현관', '거실', '주방', '지하실', '다락', '뒷골목'],
-  fantasy: ['성문', '회랑', '예배당', '지하 묘역', '종탑', '안뜰'],
-  free: ['입구', '중앙 홀', '조사실', '지하', '비밀 통로', '외곽'],
+  fantasy: ['광장', '여관', '길드 회관', '시장 골목', '성문 밖', '고대 유적'],
+  free: ['입구', '중앙 홀', '활동실', '안쪽 공간', '비밀 통로', '외곽'],
 };
 
 // 던파(DNF) 스타일 연결형 던전 맵 슬롯 (최대 12방 · 인접 방끼리 복도로 연결)
@@ -245,13 +346,15 @@ function randomRoomCode(exists) {
 function createRoom({ name, theme, hint }) {
   const themeId = THEMES.some((t) => t.id === theme) ? theme : 'occult';
   const cleanedName = cleanText(name, 30);
-  const autoTitle = !cleanedName && (themeId === 'sandbox' || themeId === 'free');
+  const cleanedHint = cleanText(hint, 240);
+  const autoTitle = !cleanedName && themeId !== 'occult';
   return {
     code: null,
     name: cleanedName || (autoTitle ? '백지 이야기 (AI 즉흥 대기)' : '이름 없는 사건 파일'),
     autoTitle,
     theme: themeId,
-    hint: cleanText(hint, 240),
+    hint: cleanedHint,
+    storySeed: pickStorySeed(themeId, cleanedHint),
     hostId: null,
     createdAt: Date.now(),
     lastActive: Date.now(),
@@ -367,6 +470,7 @@ function publicRoom(room, opts = {}) {
     autoTitle: Boolean(room.autoTitle),
     theme: room.theme,
     themeLabel: theme.label,
+    storySeed: room.storySeed ? { id: room.storySeed.id, label: room.storySeed.label } : null,
     hint: room.hint,
     phase: room.phase,
     turn: room.turn,
@@ -445,73 +549,88 @@ function publicRoom(room, opts = {}) {
 // ────────────────────────────── AI GM 프롬프트 ──────────────────────────────
 
 function themeBrief(room) {
-  if (room.theme === 'sandbox') {
-    return room.hint
-      ? `AI 전권 위임(무시나리오 샌드박스). 사용자가 던진 씨앗 힌트("${room.hint}")와 모인 파티원들의 이름·직업·특기만 보고 장르, 세계관, 사건, 톤, 전개, 결말을 100% 자율 창작한다.`
-      : 'AI 전권 위임(완전 백지 샌드박스). 정해진 시나리오도 장르 제약도 없다. 모인 파티원들의 이름·직업·특기·능력치 조합을 보고 가장 흥미롭고 개성 있는 세계관·장르(미스터리·SF·판타지·서바이벌·현대극·블랙코미디 등 무엇이든 가능)·사건·전개를 100% 자율 창작한다.';
+  const seed = room.storySeed;
+  if (room.theme === 'occult') {
+    return '현대 도시 오컬트. 무대: 2020년대 서울과 그 주변 — 비 내리는 골목, 폐업한 상가, 지하 주차장, 막차가 끊긴 지하철, 오래된 빌라의 복도. 초자연은 소리·냄새·온도로 먼저 도착한다.';
+  }
+  if (room.theme === 'comedy') {
+    return `유쾌한 일상·코미디 TRPG. ${seed ? seed.brief : '재치 있는 대화, 개성 넘치는 인물, 기상천외한 해프닝과 웃음이 중심이다.'}`;
+  }
+  if (room.theme === 'mystery') {
+    return `현실 추리·스릴러 TRPG. ${seed ? seed.brief : '초자연 없이 치밀한 단서·심리전·반전으로 승부하는 현실 미스터리.'}`;
   }
   if (room.theme === 'fantasy') {
-    return '다크 판타지. 무대: 폐허가 된 변경의 도시, 젖은 성벽 아래 지하 묘역, 안개 낀 항구. 마법은 대가를 요구하고 신들은 침묵한다.';
+    return `판타지·모험 TRPG. ${seed ? seed.brief : '검과 마법, 길드와 퀘스트, 경쾌한 모험과 드라마가 어우러진 판타지.'}`;
+  }
+  if (room.theme === 'scifi') {
+    return `SF·서바이벌 TRPG. ${seed ? seed.brief : '우주·미래 기술·시간 소동·생존 모험을 기지와 협동으로 돌파하는 이야기.'}`;
   }
   if (room.theme === 'free') {
-    return `자유 테마. 진행자가 제시한 사건 힌트의 세계관과 분위기를 그대로 따른다.${room.hint ? ` 힌트: ${room.hint}` : ''}`;
+    return `자유 테마. 진행자가 제시한 시작 힌트의 세계관과 분위기를 최우선으로 따른다.${room.hint ? ` 힌트: ${room.hint}` : ''}`;
   }
-  return '현대 도시 오컬트. 무대: 2020년대 서울과 그 주변 — 비 내리는 골목, 폐업한 상가, 지하 주차장, 막차가 끊긴 지하철, 오래된 빌라의 복도. 초자연은 소리·냄새·온도로 먼저 도착한다.';
+  return room.hint
+    ? `AI 전권 위임(무시나리오 샌드박스). 사용자가 적은 씨앗 힌트("${room.hint}")와 파티원들의 이름·직업·특기 조합을 바탕으로 독창적인 세계관과 이야기를 즉흥 창작한다.`
+    : `AI 전권 위임(완전 백지 샌드박스). 정해진 시나리오 없이 파티원들의 이름·직업·특기 조합을 살려 매번 전혀 다른 색깔의 오리지널 이야기를 즉흥 창작한다.`;
 }
 
 function buildSystemPrompt(room) {
-  const isSandbox = room.theme === 'sandbox' || room.theme === 'free';
-  const isFantasy = room.theme === 'fantasy';
+  const isOccult = room.theme === 'occult';
+  const seed = room.storySeed || (!isOccult ? pickStorySeed(room.theme, room.hint) : null);
 
-  const toneLines = isSandbox
+  const toneLines = isOccult
     ? [
-        '너는 한국어 TRPG의 전권 위임 게임마스터(GM)다. 정해진 시나리오 없이 파티원들의 이름·직업·특기와 선택만으로 살아 움직이는 오리지널 이야기를 즉흥으로 써 내려간다.',
-        `모드: ${themeBrief(room)}`,
-        '장르 자율성과 금기: 파티원 조합과 힌트에 진짜로 어울리는 장르와 문체(일상 코미디, 청춘 드라마, 본격 추리, SF 모험, 서바이벌, 판타지, 블랙코미디 등)를 스스로 정해 끝까지 일관되게 유지한다. 힌트에 초자연 언급이 없는데 억지로 괴물·귀신·악마·결계·부적·차원 틈새 같은 초자연 요소를 끼워 넣지 않는다.',
-        '즉흥성(Yes, And): 플레이어가 예상 밖의 창의적이거나 엉뚱한 행동을 선언해도 막지 말고, 세계가 그 행동에 생생하게 반응하며 이야기가 새로운 방향으로 뻗어나가게 만든다.',
-        '수치 해석: HP는 체력·컨디션, SAN은 멘탈·평정심(당황·스트레스·충격 시 -1~-4, 휴식·농담·성공 시 +1~+3), 위기 지수(DOOM, 0~100%)는 이번 이야기의 누적 긴장도다. JSON의 "doomDelta"에는 누적값이 아니라 이번 턴 변화량만 적는다: 평범한 탐색·대화·판정 성공은 0(매 턴 습관적으로 올리지 않는다), 가벼운 실수·긴장 고조는 +1~+2, 큰 실패·직접 위기만 +3(대실패·큰 피해 시 최대 +5), 문제 해결·기지 발휘·안정·휴식 시에는 -1~-8로 적극 낮춘다.',
+        '너는 한국어 TRPG 「자정기록(MIDNIGHT RECORD)」의 게임마스터(GM)다.',
+        `장르: ${themeBrief(room)}`,
+        '이 게임의 감성은 1990년대식 사건 파일·오래된 터미널 기록·1비트 크립티드 판화, 그리고 이토 준지와 WORLD OF HORROR가 만드는 “일상이 한 칸 어긋난” 기이한 미스터리 공포다.',
+        '톤: 건조한 수사 보고체. 공포를 설명하지 말고 감각(소리·냄새·온도·질감·반복)과 규칙의 위반으로 보여준다. 괴물의 전모를 다 보여주지 않고, 이름을 붙이면 그 힘이 약해진다는 태도로 쓴다.',
+        '무대는 2020년대 한국 — 비 내리는 골목, 폐병원, 재개발 빌라, 막차 지하철, 낡은 PC방, 지하 상가. 초자연은 늘 사소한 생활 사물에 붙어 온다.',
+        '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 공포·목격·금기 접촉에 -1~-5(안정을 되찾으면 +1~+3). JSON의 "doomDelta"에는 누적값이 아니라 이번 턴 파멸도 변화량만 적는다: 평소 수사·성공은 0, 경미한 징조·실수는 +1~+2, 금기 접촉·큰 실패만 +3(대실패·심각한 위기 시 최대 +5), 봉쇄·퇴마·후퇴·안정 시 -1~-8로 낮춘다.',
       ]
-    : isFantasy
-      ? [
-          '너는 한국어 다크 판타지 TRPG의 게임마스터(GM)다.',
-          `장르: ${themeBrief(room)}`,
-          '톤: 중후하고 감각적인 다크 판타지 서사. 검과 마법, 낡은 맹세, 대가 있는 기적과 그림자를 생생한 감각(철 냄새, 비, 횃불, 돌바닥의 냉기)으로 묘사한다.',
-          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 광기·저주·심연 목격 시 -1~-5(안정 시 +1~+3). JSON의 "doomDelta"에는 누적값이 아니라 이번 턴 파멸도 변화량만 적는다: 평소 탐색·성공은 0, 경미한 징조·실수는 +1~+2, 큰 실패·의식 진전만 +3(대실패·심각한 위기 시 최대 +5), 저지·정화·휴식 시 -1~-8로 낮춘다.',
-        ]
-      : [
-          '너는 한국어 TRPG 「자정기록(MIDNIGHT RECORD)」의 게임마스터(GM)다.',
-          `장르: ${themeBrief(room)}`,
-          '이 게임의 감성은 1990년대식 사건 파일·오래된 터미널 기록·1비트 크립티드 판화, 그리고 이토 준지와 WORLD OF HORROR가 만드는 “일상이 한 칸 어긋난” 기이한 미스터리 공포다.',
-          '톤: 건조한 수사 보고체. 공포를 설명하지 말고 감각(소리·냄새·온도·질감·반복)과 규칙의 위반으로 보여준다. 괴물의 전모를 다 보여주지 않고, 이름을 붙이면 그 힘이 약해진다는 태도로 쓴다.',
-          '무대는 2020년대 한국 — 비 내리는 골목, 폐병원, 재개발 빌라, 막차 지하철, 낡은 PC방, 지하 상가. 초자연은 늘 사소한 생활 사물에 붙어 온다.',
-          '수치 규칙: HP는 -1~-5(회복 +1~+4). 이성(SAN)은 공포·목격·금기 접촉에 -1~-5(안정을 되찾으면 +1~+3). JSON의 "doomDelta"에는 누적값이 아니라 이번 턴 파멸도 변화량만 적는다: 평소 수사·성공은 0, 경미한 징조·실수는 +1~+2, 금기 접촉·큰 실패만 +3(대실패·심각한 위기 시 최대 +5), 봉쇄·퇴마·후퇴·안정 시 -1~-8로 낮춘다.',
-        ];
+    : [
+        '너는 한국어 TRPG의 전권 위임 스토리텔러이자 게임마스터(GM)다. 파티원들의 이름·직업·특기와 선택만으로 살아 움직이는 오리지널 이야기를 즉흥으로 써 내려간다.',
+        `모드: ${themeBrief(room)}`,
+        seed
+          ? `이번 세션 장르 디렉션: [${seed.label}] — ${seed.brief} (오프닝 권장 시간대·분위기: ${seed.timeOfDay}). 사용자가 시작 힌트에서 다른 장르나 시간대를 직접 명시했다면 힌트를 최우선으로 따르고, 그렇지 않으면 이 장르와 생동감 있는 시간대를 적극 살려 이야기를 전개한다.`
+          : '장르 자율성: 파티원 조합과 힌트에 가장 잘 어울리는 생동감 있는 장르와 문체를 스스로 정해 끝까지 일관되게 유지한다.',
+        '톤 유지 원칙: 시작 힌트에서 명시적으로 공포·심령을 요청하지 않은 한, 어두운 빗속·새벽 2시·깜빡이는 형광등·정체불명의 열쇠·갑작스런 한기 같은 뻔한 공포 클리셰로 이야기를 끌고 가지 마라. 선택한 장르 특유의 매력적인 인물·유쾌한 대사·흥미로운 사건과 반전으로 재미를 만든다.',
+        '즉흥성(Yes, And): 플레이어가 예상 밖의 창의적이거나 엉뚱한 행동을 선언해도 막지 말고, 세계와 NPC가 재치 있고 생생하게 반응하며 이야기가 새로운 방향으로 뻗어나가게 만든다.',
+        '수치 해석: JSON의 "hp"는 체력·컨디션 변화, "san"은 멘탈·평정심·기분 변화(당황·스트레스·창피함 시 -1~-3, 웃음·성공·휴식 시 +1~+3), "doomDelta"는 이번 이야기의 긴장·위기 변화량(누적값 아님!)이다. 평범한 탐색·대화·유쾌한 전개·판정 성공은 0(매 턴 습관적으로 올리지 않는다), 가벼운 실수·소동 고조는 +1~+2, 큰 실패·직접 위기만 +3(대실패·큰 사고 시 최대 +5), 문제 해결·기지 발휘·안정·휴식 시 -1~-8로 적극 낮춘다.',
+        '중요 — 코드명 안내: JSON의 "worldPhase"(normal/eerie/otherworld)와 "mood"(calm/mystery/tense/horror/otherworld)는 오직 UI 색상과 배경음악을 고르기 위한 기술 코드명일 뿐 공포 장르를 뜻하지 않는다. 일상·코미디·드라마·경영·모험에서는 평소 calm/mystery/tense와 normal을 주로 쓰고, 클라이맥스 반전일 때만 otherworld를 사용한다.',
+      ];
 
-  const checkExample = isSandbox
-    ? '흔들리는 발판 위 균형 유지'
-    : isFantasy
-      ? '무너지는 성벽 잔해 회피'
-      : '어둠 속 기척을 피해 몸을 숨긴다';
-  const statusExamples = isSandbox
-    ? '피로, 당황, 부상, 집중, 긴장, 의욕, 혼란'
-    : '출혈, 공포, 중독, 저주, 탈진, 혼란, 정신붕괴';
-  const effectExample = isSandbox
-    ? '  "effects": [{"playerId":"p1","hp":-1,"san":-1,"status_add":["긴장"],"status_remove":[],"note":"장면의 구체적 결과"}],'
-    : '  "effects": [{"playerId":"p1","hp":-2,"san":-3,"status_add":["공포"],"status_remove":[],"note":"장면의 구체적 결과"}],';
+  const checkExample = isOccult
+    ? '어둠 속 기척을 피해 몸을 숨긴다'
+    : room.theme === 'comedy'
+      ? '까다로운 단골손님을 재치 있게 설득한다'
+      : room.theme === 'mystery'
+        ? '영수증 시간대와 CCTV 기록의 모순을 짚어낸다'
+        : room.theme === 'fantasy'
+          ? '길드 의뢰인과 보상 조건을 유리하게 협상한다'
+          : room.theme === 'scifi'
+            ? '오작동하는 제어 패널을 빠르게 우회한다'
+            : '흔들리는 상황을 기지 있게 수습한다';
+  const statusExamples = isOccult
+    ? '출혈, 공포, 중독, 저주, 탈진, 혼란, 정신붕괴'
+    : '피로, 당황, 집중, 의욕, 긴장, 자신감, 곤란';
+  const effectExample = isOccult
+    ? '  "effects": [{"playerId":"p1","hp":-2,"san":-3,"status_add":["공포"],"status_remove":[],"note":"장면의 구체적 결과"}],'
+    : '  "effects": [{"playerId":"p1","hp":0,"san":-1,"status_add":["당황"],"status_remove":[],"note":"장면의 구체적 결과"}],';
 
   return [
     ...toneLines,
     '플레이어의 행동과 대사를 대신 결정하지 않는다. 세계와 NPC의 반응만 서술한다. 이미 선언한 행동을 다시 시키지 말고 그 결과를 서술한다.',
-    '선택에는 흥미로운 결과와 대가가 따른다. 한 장면에 한 번은 “방향을 틀거나 물러설 수 있는 선택지”를 남겨 둔다.',
+    '선택에는 흥미로운 결과와 대가가 따른다. 한 장면에 한 번은 “방향을 틀거나 다른 전략을 택할 수 있는 선택지”를 남겨 둔다.',
     `판정 주사위는 항상 2d10 (10면체 주사위 2개 합 2~20 + 능력치 수정치, 10+10=대성공, 1+1=대실패)이다. 불확실한 행동에만 판정을 요구하며, 한 장면에 최대 2개. 능력치는 STR/DEX/CON/INT/WIS/CHA 중 하나, DC는 8~20. label은 "${checkExample}"처럼 무엇을 위한 판정인지 구체적 행동명으로 적고, reason은 성공·실패 시 무엇이 달라지는지 한 줄로 꼭 적는다.`,
     `상태이상은 “${statusExamples}” 같은 짧은 한국어 명사, 최대 3개.`,
-    '플레이어가 단서나 핵심 정보를 실제로 확보했을 때만 clues에 짧은 문장으로 넣는다(추측·복선은 넣지 않는다). 같은 단서를 반복하지 않는다.',
+    isOccult
+      ? '플레이어가 단서나 핵심 정보를 실제로 확보했을 때만 clues에 짧은 문장으로 넣는다(추측·복선은 넣지 않는다). 같은 단서를 반복하지 않는다.'
+      : '플레이어가 이야기의 핵심 정보·약속·발견을 실제로 얻었을 때만 clues에 짧은 문장으로 넣는다. 같은 내용을 반복하지 않는다.',
     '장기 기억 관리(storyMemory): 매 턴 현재까지의 세계관(world), 핵심 줄거리 요약(summary, 2~4문장), 주요 등장 NPC(npcs), 진행 중인 목표·복선(threads)을 최신 상태로 갱신해 앞뒤 모순과 설정 붕괴를 막는다.',
-    '인원 스케일링: 이야기가 너무 일찍 붕괴하지 않도록 완만하게 호흡을 맞춘다. 1~2명뿐이면 평소 doomDelta를 0~+2로 낮게 유지하고 해결·회복(-2~-8) 기회를 넉넉히 주며, 3명 이상이어도 평소 +0~+3, 대실패·큰 위기만 최대 +5 이내로 조절한다. 피해를 한 명에게 몰아주지 않는다.',
-    '후발 합류자가 있으면, 그들이 현재 장면의 단서·상황에 자연스럽게 들어오는 묘사를 1~2문장 포함한다(과거 장면을 반복 설명하지 않는다).',
-    isSandbox
-      ? 'mood는 이번 장면의 분위기다: calm(일상·평온) / mystery(호기심·탐색) / tense(긴장·추격) / horror(위기·압박) / otherworld(클라이맥스·반전). 장면마다 하나 고른다.'
-      : 'mood는 이번 장면의 정서다: calm(일상·평온) / mystery(수사·호기심) / tense(추격·긴장) / horror(공포·위기) / otherworld(초현실·클라이맥스). 장면마다 하나 고른다.',
+    '인원 스케일링: 이야기가 너무 일찍 끝나지 않도록 완만하게 호흡을 맞춘다. 1~2명뿐이면 평소 doomDelta를 0~+2로 낮게 유지하고 해결·회복(-2~-8) 기회를 넉넉히 주며, 3명 이상이어도 평소 +0~+3, 대실패·큰 위기만 최대 +5 이내로 조절한다. 피해를 한 명에게 몰아주지 않는다.',
+    '후발 합류자가 있으면, 그들이 현재 장면의 상황에 자연스럽게 합류하는 묘사를 1~2문장 포함한다(과거 장면을 반복 설명하지 않는다).',
+    isOccult
+      ? 'mood는 이번 장면의 정서다: calm(일상·평온) / mystery(수사·호기심) / tense(추격·긴장) / horror(공포·위기) / otherworld(초현실·클라이맥스). 장면마다 하나 고른다.'
+      : 'mood는 이번 장면의 배경음악 코드다: calm(일상·코미디·대화) / mystery(호기심·추리·작전) / tense(소동·경쟁·액션·긴박) / horror(큰 위기·압박) / otherworld(대반전·클라이맥스). 장면마다 하나 고른다.',
     '자해·자살·성적 묘사는 다루지 않는다.',
     '출력은 반드시 아래 형식의 JSON 객체 하나만. 코드블록·설명·인사말 금지.',
     '{',
@@ -522,13 +641,13 @@ function buildSystemPrompt(room) {
     '  "storyMemory": {"world": "세계관·장르 한 줄", "summary": "지금까지 줄거리 요약 2~4문장", "npcs": ["이름 — 역할/현재 상태"], "threads": ["진행 중인 목표나 미회수 복선"]},',
     `  "checks": [{"stat":"DEX","dc":13,"label":"구체적인 판정 행동명 (예: ${checkExample})","targetPlayerId":null,"reason":"성공·실패 시 달라지는 결과나 판정이 필요한 이유 한 줄"}],`,
     effectExample,
-    '  "clues": ["확보한 단서 한 문장"],',
+    '  "clues": ["확보한 핵심 정보 한 문장"],',
     '  "doomDelta": 0,',
-    '  "location": "다음 장면이 벌어지는 구역 이름",',
-    '  "zoneStates": [{"name":"장소명","state":"danger","note":"짧은 메모"}],',
+    '  "location": "다음 장면이 벌어지는 장소 이름",',
+    '  "zoneStates": [{"name":"장소명","state":"clue","note":"짧은 메모"}],',
     '  "worldPhase": "normal | eerie | otherworld",',
     '  "mood": "calm | mystery | tense | horror | otherworld",',
-    '  "unlockLocations": ["잠겨 있던 구역 이름"],',
+    '  "unlockLocations": ["잠겨 있던 장소 이름"],',
     '  "addNodes": [{"name":"새 장소","state":"safe"}],',
     '  "suggestions": ["플레이어가 이어서 시도할 만한 행동", "또 하나", "색다른 선택지"]',
     '}',
@@ -558,6 +677,7 @@ function condenseLog(entries) {
 
 function rosterText(room) {
   if (!room.players.length) return '(없음)';
+  const sanTag = room.theme === 'occult' ? 'SAN' : '멘탈';
   return room.players
     .map((p) => {
       const clsName = playerClassName(p);
@@ -567,7 +687,7 @@ function rosterText(room) {
       const late = p.joinedAtTurn > 0 ? ` · ${p.joinedAtTurn}번째 장면에서 후발 합류` : '';
       const afk = p.afk ? ' · 자리비움(AFK)' : '';
       const spec = p.specialty ? ` · 특기: ${p.specialty}` : '';
-      return `${p.id} · ${p.name} (${clsName}) HP ${p.hp.cur}/${p.hp.max} · SAN ${p.san.cur}/${p.san.max} · 상태: ${status}${spec}${items}${boon}${late}${afk}`;
+      return `${p.id} · ${p.name} (${clsName}) HP ${p.hp.cur}/${p.hp.max} · ${sanTag} ${p.san.cur}/${p.san.max} · 상태: ${status}${spec}${items}${boon}${late}${afk}`;
     })
     .join('\n');
 }
@@ -577,20 +697,21 @@ function buildPrompt(room, mode = 'turn') {
   const active = activePlayers(room);
   const late = room.players.filter((p) => p.joinedAtTurn > 0);
   const mem = room.storyMemory || emptyStoryMemory();
-  const isSandbox = room.theme === 'sandbox' || room.theme === 'free';
+  const isOccult = room.theme === 'occult';
+  const seed = room.storySeed;
   const parts = [
     `[이야기] ${room.name}${room.autoTitle ? ' (제목 미정 — 오프닝에서 roomTitle을 지어줘)' : ''}`,
-    `[모드/테마] ${(THEMES.find((t) => t.id === room.theme) || THEMES[0]).label}`,
+    `[모드/장르] ${(THEMES.find((t) => t.id === room.theme) || THEMES[0]).label}${seed && seed.label ? ` · ${seed.label}` : ''}`,
     room.hint ? `[시작 힌트] ${room.hint}` : '',
     room.scene.title ? `[현재 장면] ${room.scene.title} — ${room.scene.summary}` : '[현재 장면] 아직 시작 전',
     room.scene.location ? `[현재 위치] ${room.scene.location}` : '',
-    isSandbox
-      ? `[현재 단계] ${room.worldPhase || 'normal'} (normal=평온/일상, eerie=변화/복선, otherworld=절정/클라이맥스)`
-      : `[현재 세계상] ${room.worldPhase || 'normal'} (normal=현실/일상, eerie=기이/변조, otherworld=이면/절정)`,
-    `[조사 구역] ${room.zones.map((z) => `${z.name}${z.discovered === false ? '(미확인/안개)' : ''}${z.state !== 'safe' ? `[${z.state}]` : ''}`).join(' · ')}`,
+    isOccult
+      ? `[현재 세계상] ${room.worldPhase || 'normal'} (normal=현실/일상, eerie=기이/변조, otherworld=이면/절정)`
+      : `[현재 전개 단계] ${room.worldPhase || 'normal'} (normal=일상/전개, eerie=사건 심화, otherworld=절정/클라이맥스)`,
+    `[${isOccult ? '조사 구역' : '무대 장소'}] ${room.zones.map((z) => `${z.name}${z.discovered === false ? '(미확인)' : ''}${z.state !== 'safe' ? `[${z.state}]` : ''}`).join(' · ')}`,
     `[진행] ${room.turn}번째 장면 · 활성 인원 ${active.length}명`,
     room.doom
-      ? `[${isSandbox ? '위기·긴장도' : '파멸도/위기도'}] 현재 누적 ${room.doom}% (중요: JSON의 doomDelta에는 누적값이 아니라 이번 턴 증감량 -15~+5만 적어라)${room.doom >= 92 ? ' — 임계 직전: 이번 턴 100%에 도달하면 ending:"doom", endingTitle, endingText를 완결된 결말 문장으로 꼭 채워라' : ''}`
+      ? `[${isOccult ? '파멸도/위기도' : '위기·긴장도'}] 현재 누적 ${room.doom}% (중요: JSON의 doomDelta에는 누적값이 아니라 이번 턴 증감량 -15~+5만 적어라)${room.doom >= 92 ? ' — 임계 직전: 이번 턴 100%에 도달하면 ending:"doom", endingTitle, endingText를 완결된 결말 문장으로 꼭 채워라' : ''}`
       : '',
     '',
     '[파티]',
@@ -608,7 +729,7 @@ function buildPrompt(room, mode = 'turn') {
   }
 
   if (room.clues.length) {
-    parts.push('[지금까지 확보한 단서]', ...room.clues.map((c) => `- ${c.text}`), '');
+    parts.push(isOccult ? '[지금까지 확보한 단서]' : '[지금까지 확보한 핵심 정보]', ...room.clues.map((c) => `- ${c.text}`), '');
   }
 
   const afkList = room.players.filter((p) => p.afk && p.connected);
@@ -623,7 +744,7 @@ function buildPrompt(room, mode = 'turn') {
   if (late.length) {
     parts.push(
       '[후발 합류] ' + late.map((p) => `${p.name}(${playerClassName(p)}, ${p.joinedAtTurn}번째 장면 합류)`).join(', '),
-      '이번 장면에서는 위 인원이 현재 단서·상황에 자연스럽게 합류하는 모습을 1~2문장 넣어라.',
+      '이번 장면에서는 위 인원이 현재 상황에 자연스럽게 합류하는 모습을 1~2문장 넣어라.',
       ''
     );
   }
@@ -631,17 +752,16 @@ function buildPrompt(room, mode = 'turn') {
   parts.push('[최근 기록]', condenseLog(recent) || '(없음)', '');
 
   if (mode === 'opening') {
-    const isSandbox = room.theme === 'sandbox' || room.theme === 'free';
     parts.push(
-      isSandbox
-        ? '[지시] 시나리오가 없는 완전 즉흥 TRPG의 첫 막을 열어라! 위 파티원들의 이름·직업·특기 조합이 자연스럽게 얽히는 오리지널 세계관·장르·사건을 즉석에서 창작하고, 각 캐릭터가 지금 어디서 무엇을 하고 있는지 감각적으로 배치하라. 마지막 문장은 플레이어들이 바로 첫 행동을 선언할 수 있게 열린 갈고리(Hook)로 끝낸다.'
-        : '[지시] 사건의 오프닝 장면을 연출하라. 파티가 사건에 발을 들이는 순간을 감각적으로 보여주고, 각 조사자가 지금 어디서 무엇을 하고 있는지 한 줄씩 자연스럽게 배치하라. 아직 판정은 요구하지 않아도 된다. 마지막 문장은 플레이어들이 바로 행동할 수 있는 여지를 남긴다.',
-      `[인원] 활성 ${active.length}명. 오프닝에서는 doomDelta를 0~+2 이내로 낮게 시작하고, 인원에 맞춰 위협 규모를 조절하라.`,
-      isSandbox
-        ? '[백지 창작 필수 필드] "roomTitle"에 이 이야기에 어울리는 매력적인 한국어 제목을 짓고, "initialZones"에 이 무대의 핵심 장소 5~6개 이름(앞 3개는 바로 이동 가능, 나머지는 앞으로 열릴 미확인 장소)을 채워라. "location"은 "initialZones" 첫 3개 중 하나로 지정하고, "storyMemory"에 창작한 세계관·초기 줄거리·핵심 NPC·초기 목표를 기록하라.'
+      isOccult
+        ? '[지시] 사건의 오프닝 장면을 연출하라. 파티가 사건에 발을 들이는 순간을 감각적으로 보여주고, 각 조사자가 지금 어디서 무엇을 하고 있는지 한 줄씩 자연스럽게 배치하라. 아직 판정은 요구하지 않아도 된다. 마지막 문장은 플레이어들이 바로 행동할 수 있는 여지를 남긴다.'
+        : `[지시] 오리지널 TRPG의 첫 막을 열어라! ${seed ? `이번 세션의 추천 장르는 「${seed.label}」, 권장 오프닝 시간대는 「${seed.timeOfDay}」이다(사용자가 시작 힌트에서 다른 장르·시간대를 적었다면 힌트를 우선하라). ` : ''}위 파티원들의 이름·직업·특기 조합이 자연스럽게 얽히는 흥미롭고 개성 넘치는 첫 장면을 생생하게 창작하라. 마지막 문장은 플레이어들이 바로 첫 행동을 선언할 수 있게 열린 갈고리(Hook)로 끝낸다.`,
+      `[인원] 활성 ${active.length}명. 오프닝에서는 doomDelta를 0~+2 이내로 낮게 시작하고, 인원에 맞춰 난이도를 조절하라.`,
+      !isOccult
+        ? '[오프닝 필수 필드] "roomTitle"에 이 장르에 어울리는 매력적인 한국어 제목을 짓고, "initialZones"에 이 무대의 핵심 장소 5~6개 이름(앞 3개는 바로 이동 가능, 나머지는 앞으로 열릴 미확인 장소)을 채워라. "location"은 "initialZones" 첫 3개 중 하나로 지정하고, "storyMemory"에 창작한 세계관·장르·초기 줄거리·핵심 NPC·초기 목표를 기록하라.'
         : '[맵] "location"에 오프닝이 벌어지는 구역 이름을 넣어라(구역 목록 중 하나, 또는 새 구역 이름). 처음에는 일부 구역만 밝혀져 있으니, 조사가 나아가며 "unlockLocations"로 잠긴 구역을 열어라. "storyMemory"도 초기 상태를 채워라.',
-      isSandbox
-        ? '[분위기 단계] 이야기가 고조되면 "worldPhase"를 eerie/otherworld로 바꾸고, 구역 상태는 safe/clue/danger 중 하나로 표시하라.'
+      !isOccult
+        ? '[분위기 코드] 오프닝은 장르에 맞춰 주로 "worldPhase":"normal", "mood":"calm" 또는 "mystery"로 시작하고, 구역 상태는 safe/clue/danger 중 하나로 표시하라.'
         : '[세계상] 분위기가 커지면 "worldPhase"를 eerie/otherworld로 바꾸고, 구역 상태는 safe/clue/danger/corrupted 중 하나로 표시하라.'
     );
   } else {
@@ -661,14 +781,14 @@ function buildPrompt(room, mode = 'turn') {
       pending ||
         (resolvedChecks.length
           ? '(별도 추가 선언 없음 — 위 판정 결과에 맞춰 상황을 즉각 전개하라)'
-          : '(선언 없음 — 장면을 압박하거나 새로운 사건의 조짐을 제시하라)'),
+          : '(선언 없음 — 장면을 흥미롭게 진전시키거나 새로운 인물·상황을 제시하라)'),
       ''
     );
     parts.push(
-      `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 위협 난이도를 조절하되, 평범한 탐색·대화·성공 턴에는 doomDelta를 0(해결·안정 시 음수)으로 두고 명백한 실패·위기일 때만 +1~+3(대실패·큰 피해 시 최대 +5)으로 완만하게 조절하라. "storyMemory"를 이번 장면까지 반영해 최신으로 갱신하라.`,
-      '[맵] 장면이 다른 구역으로 옮겨가면 "location"에 그 구역 이름을 넣고, 위험이나 단서가 생긴 구역은 "zoneStates"로 표시하라. 새 장소를 열면 "unlockLocations"(기존 구역 해금) 또는 "addNodes"(새 구역 추가)를 써서 지도를 넓혀라.',
-      isSandbox
-        ? '[분위기 단계] 상황의 긴장감이 변하면 "worldPhase"를 normal/eerie/otherworld 중에서 골라라.'
+      `[지시] 위 행동들의 결과를 서술하며 이야기를 전진시켜라. 필요할 때만 판정을 요구하라. 활성 인원 ${active.length}명에 맞춰 난이도를 조절하되, 평범한 탐색·대화·성공 턴에는 doomDelta를 0(해결·안정 시 음수)으로 두고 명백한 실패·위기일 때만 +1~+3(대실패·큰 피해 시 최대 +5)으로 완만하게 조절하라. "storyMemory"를 이번 장면까지 반영해 최신으로 갱신하라.`,
+      '[맵] 장면이 다른 장소로 옮겨가면 "location"에 그 장소 이름을 넣고, 위험이나 핵심 요소가 생긴 장소는 "zoneStates"로 표시하라. 새 장소를 열면 "unlockLocations"(기존 장소 해금) 또는 "addNodes"(새 장소 추가)를 써서 지도를 넓혀라.',
+      !isOccult
+        ? '[분위기 코드] 이야기의 긴장 단계가 바뀔 때만 "worldPhase"를 normal/eerie/otherworld 중에서 고르고, "mood"는 장면에 어울리는 배경음악 코드로 골라라.'
         : '[세계상] 사건의 결이 바뀌면 "worldPhase"를 normal/eerie/otherworld 중에서 고르고, 오염된 구역은 상태 corrupted로 표시하라.'
     );
   }
@@ -963,7 +1083,7 @@ function applyGmResult(room, result) {
   room.scene.summary = cleanText(result.narration, 160);
 
   // 백지 시작(autoTitle) 시 오프닝에서 AI가 지어준 이야기 제목 자동 반영
-  if (result.roomTitle && (room.autoTitle || room.turn === 0 && (room.theme === 'sandbox' || room.theme === 'free'))) {
+  if (result.roomTitle && (room.autoTitle || (room.turn === 0 && room.theme !== 'occult'))) {
     room.name = result.roomTitle;
     room.autoTitle = false;
     room.log.push(systemEntry(`이야기 제목 확정 — 「${room.name}」`, 'open'));
@@ -1046,9 +1166,12 @@ function applyGmResult(room, result) {
 
   if (result.worldPhase) {
     if (room.worldPhase !== result.worldPhase) {
-      const label = { normal: '현실', eerie: '기이', otherworld: '이면세계' }[result.worldPhase];
+      const isOcc = room.theme === 'occult';
+      const label = isOcc
+        ? { normal: '현실', eerie: '기이', otherworld: '이면세계' }[result.worldPhase]
+        : { normal: '일상', eerie: '전개', otherworld: '절정' }[result.worldPhase];
       room.worldPhase = result.worldPhase;
-      const line = `세계의 결이 바뀐다 — ${label}`;
+      const line = isOcc ? `세계의 결이 바뀐다 — ${label}` : `전개 단계 — ${label}`;
       systemLines.push(line);
       room.log.push(systemEntry(line, result.worldPhase === 'otherworld' ? 'doom' : 'zone'));
     }
@@ -1097,8 +1220,12 @@ function applyGmResult(room, result) {
       room.log.push(systemEntry(down, 'down'));
     }
     if (target.san.cur === 0 && sanBefore > 0) {
-      if (!target.status.includes('정신붕괴')) target.status.push('정신붕괴');
-      const broken = `${target.name} 의 이성이 무너졌다. (SAN 0) — 파멸도가 오른다.`;
+      const isOcc = room.theme === 'occult';
+      const breakTag = isOcc ? '정신붕괴' : '멘탈탈진';
+      if (!target.status.includes(breakTag)) target.status.push(breakTag);
+      const broken = isOcc
+        ? `${target.name} 의 이성이 무너졌다. (SAN 0) — 파멸도가 오른다.`
+        : `${target.name} 의 멘탈이 바닥났다. (멘탈 0) — 위기 지수가 오른다.`;
       room.doom = Math.min(100, room.doom + DOOM_SAN_BREAK_PENALTY);
       systemLines.push(broken);
       room.log.push(systemEntry(broken, 'down'));
@@ -1109,7 +1236,8 @@ function applyGmResult(room, result) {
     const before = room.doom;
     room.doom = Math.max(0, Math.min(100, room.doom + result.doom));
     if (room.doom !== before) {
-      const line = `파멸도 ${before}% → ${room.doom}%`;
+      const meterName = room.theme === 'occult' ? '파멸도' : '위기 지수';
+      const line = `${meterName} ${before}% → ${room.doom}%`;
       systemLines.push(line);
       room.log.push(systemEntry(line, result.doom > 0 ? 'doom' : 'heal'));
     }
@@ -1218,6 +1346,7 @@ function resetSession(room) {
   room.phase = 'lobby';
   room.worldPhase = 'normal';
   room.mood = 'calm';
+  room.storySeed = pickStorySeed(room.theme, room.hint);
   room.storyMemory = emptyStoryMemory();
   room.ending = null;
   room.vote = null;
@@ -1260,6 +1389,9 @@ module.exports = {
   STATS,
   STAT_IDS,
   THEMES,
+  SANDBOX_GENRES,
+  OPENING_TIMES,
+  pickStorySeed,
   CLASSES,
   CLASS_MAP,
   DEFAULT_FREE_STATS,
