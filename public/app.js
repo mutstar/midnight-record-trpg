@@ -842,15 +842,27 @@
         const mode = seg.dataset.theme;
         const nameInput = $('#create-room-name');
         const hintInput = $('#create-hint');
-        if (mode === 'sandbox') {
-          nameInput.placeholder = '비워두면 파티 구성을 보고 AI가 제목·세계관까지 창작합니다';
-          hintInput.placeholder = '아무것도 적지 않아도 됩니다! 파티원들의 이름·직업만 보고 AI가 세계관과 첫 장면을 즉흥으로 만듭니다.';
+        if (mode === 'party') {
+          nameInput.placeholder = '비워두면 파티 컨셉에 맞춰 AI 작명';
+          hintInput.placeholder = '친구들과 맞춘 직업·특기만 적고 비워둬도 OK! 모인 파티 구성을 보고 AI가 세계관과 장르를 직접 판단합니다.';
+        } else if (mode === 'sandbox') {
+          nameInput.placeholder = '비워두면 랜덤 장르에 맞춰 AI 작명';
+          hintInput.placeholder = '아무것도 적지 않아도 매 판마다 코미디·추리·경영·드라마·SF·모험 중 새로운 장르로 시작합니다.';
+        } else if (mode === 'comedy') {
+          nameInput.placeholder = '예: 매출 1위 쟁탈전 (비워도 AI 작명)';
+          hintInput.placeholder = '유쾌한 일상·시트콤·경영 소동극 힌트를 적거나 비워두면 바로 시작합니다.';
+        } else if (mode === 'mystery') {
+          nameInput.placeholder = '예: 오후 3시의 사라진 서류가방 (비워도 AI 작명)';
+          hintInput.placeholder = '초자연 없는 현실 추리·범죄·첩보 작전극 힌트를 적거나 비워두세요.';
         } else if (mode === 'fantasy') {
-          nameInput.placeholder = '예: 재의 종탑 아래 (비워도 가능)';
-          hintInput.placeholder = '다크 판타지 도입 힌트를 적거나 비워두면 기본 오프닝으로 시작합니다.';
+          nameInput.placeholder = '예: 황금 나침반 길드의 의뢰 (비워도 AI 작명)';
+          hintInput.placeholder = '판타지·모험 도입 힌트를 적거나 비워두면 파티 구성에 맞춰 시작합니다.';
+        } else if (mode === 'scifi') {
+          nameInput.placeholder = '예: 궤도 정거장 7호의 구조 신호 (비워도 AI 작명)';
+          hintInput.placeholder = 'SF·우주·시간 여행·서바이벌 힌트를 적거나 비워두면 자동으로 열어줍니다.';
         } else {
           nameInput.placeholder = '예: 3호선 막차의 승객';
-          hintInput.placeholder = 'AI GM이 이 문장에서 사건을 엽니다. 비워두면 기본 오프닝으로 시작합니다.';
+          hintInput.placeholder = '현대 오컬트·미스터리 공포 도입 힌트를 적거나 비워두면 기본 오프닝으로 시작합니다.';
         }
       });
     });
@@ -861,8 +873,11 @@
         hint.value = chip.dataset.hint || '';
         if (!chip.dataset.hint) {
           $('#create-room-name').value = '';
-          const sb = $('#create-theme .seg[data-theme="sandbox"]');
-          if (sb) sb.click();
+          const curTheme = ($('#create-theme .seg.is-active') || {}).dataset;
+          if (!curTheme || (curTheme.theme !== 'party' && curTheme.theme !== 'sandbox')) {
+            const pt = $('#create-theme .seg[data-theme="party"]');
+            if (pt) pt.click();
+          }
         }
         hint.focus();
       });
@@ -1008,10 +1023,15 @@
     if (!room || state.view !== 'room') return;
 
     $('#room-name').textContent = room.name;
-    $('#room-theme').textContent =
+    const themeTag = $('#room-theme');
+    themeTag.textContent =
       room.theme === 'sandbox' && room.storySeed && room.storySeed.label
         ? `${room.themeLabel} · ${room.storySeed.label}`
         : room.themeLabel;
+    themeTag.title =
+      room.theme === 'party' && room.storyMemory && room.storyMemory.world
+        ? room.storyMemory.world
+        : '';
     $('#room-code').textContent = room.code;
     $('#room-phase').textContent = room.phase === 'playing' ? `장면 ${room.turn}` : '대기 중';
     $('#party-count').textContent = `${room.players.length}/${room.maxPlayers}`;

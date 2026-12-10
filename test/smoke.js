@@ -1025,9 +1025,22 @@ async function main() {
         !comApplied.lines.some((l) => l.includes('파멸도') || l.includes('세계의 결')),
         JSON.stringify(comApplied.lines));
 
+      const partyRoom = G.createRoom({ name: '', theme: 'party', hint: '' });
+      partyRoom.code = '666668';
+      G.addPlayer(partyRoom, G.buildCharacter({ name: '민수', customClass: '해적선 선장', specialty: '배 조종' }));
+      G.addPlayer(partyRoom, G.buildCharacter({ name: '지우', customClass: '선상 요리사', specialty: '보양식' }));
+      const partyPrompt = G.buildPrompt(partyRoom, 'opening');
+      check('파티 맞춤(party) 모드는 강제 랜덤 시드 없이 파티 전원의 직업·특기 컨셉을 프롬프트에 직접 전달',
+        partyRoom.storySeed === null &&
+        partyRoom.autoTitle === true &&
+        partyPrompt.system.includes('파티 컨셉 분석 최우선') &&
+        partyPrompt.user.includes('해적선 선장') &&
+        partyPrompt.user.includes('선상 요리사') &&
+        !partyPrompt.user.includes('SAN '));
+
       const lobbyHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-      check('로비 장르 선택 6종(AI 랜덤·일상코미디·추리스릴러·판타지모험·SF서바이벌·오컬트공포) 마크업 반영',
-        ['sandbox', 'comedy', 'mystery', 'fantasy', 'scifi', 'occult'].every((id) => lobbyHtml.includes(`data-theme="${id}"`)));
+      check('로비 장르 선택 7종(파티 맞춤·AI 랜덤·5대 장르) 마크업 반영',
+        ['party', 'sandbox', 'comedy', 'mystery', 'fantasy', 'scifi', 'occult'].every((id) => lobbyHtml.includes(`data-theme="${id}"`)));
     }
 
     const openEnd = G.normalizeGmPayload(

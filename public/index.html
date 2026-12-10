@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-10-07" />
+<link rel="stylesheet" href="/style.css?v=2026-12-10-08" />
 </head>
 <body data-view="home">
 
@@ -80,9 +80,10 @@
         </div>
 
         <div class="field">
-          <span class="field-label">장르 · 분위기 <em>AI 랜덤은 매번 다른 장르 추첨</em></span>
+          <span class="field-label">장르 · 분위기 <em>파티 컨셉 기반 · 랜덤 추첨 · 직접 지정</em></span>
           <div class="segmented segmented-genres" id="create-theme" role="radiogroup" aria-label="장르 및 진행 모드">
-            <button type="button" class="seg is-active" data-theme="sandbox" role="radio" aria-checked="true">AI 랜덤</button>
+            <button type="button" class="seg seg-featured is-active" data-theme="party" role="radio" aria-checked="true" title="파티원들의 이름·직업·특기 조합을 보고 AI가 세계관과 장르를 직접 판단">파티 맞춤 <small>직업·컨셉 기반</small></button>
+            <button type="button" class="seg seg-featured" data-theme="sandbox" role="radio" aria-checked="false" title="매 판마다 코미디·추리·경영·드라마·SF·모험 중 랜덤 장르 추첨">AI 랜덤 <small>장르 추첨</small></button>
             <button type="button" class="seg" data-theme="comedy" role="radio" aria-checked="false">일상·코미디</button>
             <button type="button" class="seg" data-theme="mystery" role="radio" aria-checked="false">추리·스릴러</button>
             <button type="button" class="seg" data-theme="fantasy" role="radio" aria-checked="false">판타지·모험</button>
@@ -98,7 +99,7 @@
           </label>
           <label class="field">
             <span class="field-label">고유 특기 <em>선택</em></span>
-            <input id="create-specialty" type="text" maxlength="90" placeholder="예: 기계 수리, 눈치 빠름, 요리 (비워둬도 됨)" />
+            <input id="create-specialty" type="text" maxlength="90" placeholder="예: 기계 수리, 눈치 빠름, 요리" />
           </label>
         </div>
 
@@ -408,8 +409,8 @@
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/bgm-scores.js?v=2026-12-10-07"></script>
-<script src="/bgm.js?v=2026-12-10-07"></script>
-<script src="/app.js?v=2026-12-10-07"></script>
+<script src="/bgm-scores.js?v=2026-12-10-08"></script>
+<script src="/bgm.js?v=2026-12-10-08"></script>
+<script src="/app.js?v=2026-12-10-08"></script>
 </body>
 </html>
