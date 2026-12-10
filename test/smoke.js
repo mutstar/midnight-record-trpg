@@ -1196,13 +1196,23 @@ async function main() {
       const css2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'style.css'), 'utf8');
       const app2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
       const html2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
-      check('좌·중·우 패널 간격 확대(column-gap: 22px)', css2.includes('column-gap: 22px'));
-      check('사건 기록 대표 일러스트 반투명 배경 · 행동칸 축소 · 서사 폭 확대 적용',
+      check('좌·중·우 패널 스플리터 및 사용자 드래그 크기 조절(4개 핸들 · 행동창 최소 높이 보호 · 로컬 저장)',
+        html2.includes('id="split-left"') &&
+        html2.includes('id="split-right"') &&
+        html2.includes('id="split-left-v"') &&
+        html2.includes('id="split-center-v"') &&
+        css2.includes('.panel-splitter') &&
+        css2.includes('--h-action: 40%') &&
+        css2.includes('min-height: 82px') &&
+        app2.includes('wireLayoutResizers()') &&
+        app2.includes("'midnight.layout'") &&
+        app2.includes('btn-reset-layout'));
+      check('사건 기록 대표 일러스트 반투명 배경 · 가변 행동칸 · 서사 폭 확대 적용',
         html2.includes('id="story-illus"') &&
         html2.includes('id="btn-illus-view"') &&
         html2.includes('id="btn-illus-refresh"') &&
         html2.includes('class="case-body"') &&
-        css2.includes('.panel-action { flex: 0 0 35%') &&
+        css2.includes('.panel-action { flex: 0 0 var(--h-action)') &&
         css2.includes('.case-body {') &&
         css2.includes('max-width: min(100%, 840px)'));
       check('행동창 중복 판정 시스템 줄 제거 로직 포함', app2.includes("startsWith('판정 —')"));

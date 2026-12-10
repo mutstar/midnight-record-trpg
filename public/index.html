@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-10-09" />
+<link rel="stylesheet" href="/style.css?v=2026-12-10-10" />
 </head>
 <body data-view="home">
 
@@ -263,6 +263,8 @@
         </div>
       </section>
 
+      <div class="panel-splitter is-row" id="split-left-v" data-split="h-map" role="separator" aria-orientation="horizontal" aria-label="파티와 던전 지도 높이 조절" tabindex="0" title="드래그해서 파티 · 던전 지도 높이 조절 (더블클릭으로 초기화)"></div>
+
       <section class="panel panel-map" data-panel="map" aria-label="던전 지도">
         <div class="panel-head">
           <h3>던전 지도</h3>
@@ -291,6 +293,8 @@
         </div>
       </section>
     </div>
+
+    <div class="panel-splitter is-col" id="split-left" data-split="col-left" role="separator" aria-orientation="vertical" aria-label="좌측 패널 너비 조절" tabindex="0" title="드래그해서 좌측 패널 너비 조절 (더블클릭으로 초기화)"></div>
 
     <div class="room-center">
       <div class="vote-bar" id="vote-bar" hidden>
@@ -333,6 +337,8 @@
         </div>
       </section>
 
+      <div class="panel-splitter is-row" id="split-center-v" data-split="h-action" role="separator" aria-orientation="horizontal" aria-label="사건 기록과 행동창 높이 조절" tabindex="0" title="드래그해서 사건 기록 · 행동창 높이 조절 (더블클릭으로 초기화)"></div>
+
       <!-- ③ 행동창: 행동 선언과 판정 -->
       <section class="panel panel-action" data-panel="action" aria-label="행동창">
         <div class="panel-head">
@@ -364,6 +370,8 @@
         </div>
       </section>
     </div>
+
+    <div class="panel-splitter is-col" id="split-right" data-split="col-right" role="separator" aria-orientation="vertical" aria-label="우측 채팅창 너비 조절" tabindex="0" title="드래그해서 파티 잡담창 너비 조절 (더블클릭으로 초기화)"></div>
 
     <div class="room-side">
       <!-- ④ 채팅창: 파티 잡담 (OOC) -->
@@ -409,8 +417,8 @@
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/bgm-scores.js?v=2026-12-10-09"></script>
-<script src="/bgm.js?v=2026-12-10-09"></script>
-<script src="/app.js?v=2026-12-10-09"></script>
+<script src="/bgm-scores.js?v=2026-12-10-10"></script>
+<script src="/bgm.js?v=2026-12-10-10"></script>
+<script src="/app.js?v=2026-12-10-10"></script>
 </body>
 </html>

@@ -622,6 +622,7 @@
     wireSound();
     wireFx();
     wireTheme();
+    wireLayoutResizers();
 
     const pathCode = (location.pathname.match(/\/room\/(\d{6})/) || [])[1] || null;
     const saved = readSession();
@@ -2553,6 +2554,7 @@
             : '이 방의 상태는 현재 서버 메모리에만 보관됩니다.'
       }</p>
       <div class="modal-actions">
+        <button class="btn btn-ghost btn-sm" id="btn-reset-layout" title="드래그로 바꾼 패널 크기를 기본값으로 되돌립니다">창 크기 초기화</button>
         <button class="btn btn-ghost" id="modal-done">닫기</button>
       </div>
     `);
@@ -2691,6 +2693,14 @@
           paintSettingsBgm();
         });
       }
+    }
+
+    const resetLayoutBtn = $('#btn-reset-layout');
+    if (resetLayoutBtn) {
+      resetLayoutBtn.addEventListener('click', () => {
+        LayoutResizer.resetAll();
+        toast('모든 패널 크기를 기본값으로 되돌렸습니다.', 'ok');
+      });
     }
 
     const done = $('#modal-done');
@@ -3249,6 +3259,210 @@
 
       requestAnimationFrame(frame);
     });
+  }
+
+  // ───────────────────────── 패널 크기 드래그 조절 (개인 브라우저 저장) ─────────────────────────
+
+  const LayoutResizer = (() => {
+    const STORAGE_KEY = 'midnight.layout';
+    const DEFAULTS = { colLeft: 320, colRight: 316, hMap: 47, hAction: 40 };
+    const LABELS = {
+      'col-left': '좌측 패널 너비',
+      'col-right': '우측 채팅창 너비',
+      'h-map': '파티 · 던전 지도 높이',
+      'h-action': '사건 기록 · 행동창 높이',
+    };
+    let saved = {};
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') saved = parsed;
+        }
+      } catch {
+        saved = {};
+      }
+    }
+
+    function persist() {
+      try {
+        if (Object.keys(saved).length) localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+        else localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        /* ignore */
+      }
+    }
+
+    function clampNum(v, lo, hi) {
+      return Math.max(lo, Math.min(hi, v));
+    }
+
+    function apply() {
+      const grid = $('.room-grid');
+      if (!grid) return;
+      const gw = grid.clientWidth || window.innerWidth || 1280;
+      const minCenter = gw <= 1220 ? 300 : 360;
+      const maxColCap = Math.max(240, Math.min(520, gw - minCenter - 260));
+
+      if (Number.isFinite(saved.colLeft)) {
+        const v = Math.round(clampNum(saved.colLeft, 220, maxColCap));
+        grid.style.setProperty('--col-left', `${v}px`);
+      } else {
+        grid.style.removeProperty('--col-left');
+      }
+
+      if (Number.isFinite(saved.colRight)) {
+        const curLeft = Number.isFinite(saved.colLeft) ? saved.colLeft : DEFAULTS.colLeft;
+        const maxR = Math.max(220, Math.min(520, gw - minCenter - curLeft - 48));
+        const v = Math.round(clampNum(saved.colRight, 220, maxR));
+        grid.style.setProperty('--col-right', `${v}px`);
+      } else {
+        grid.style.removeProperty('--col-right');
+      }
+
+      if (Number.isFinite(saved.hMap)) {
+        const v = Math.round(clampNum(saved.hMap, 22, 72) * 10) / 10;
+        grid.style.setProperty('--h-map', `${v}%`);
+      } else {
+        grid.style.removeProperty('--h-map');
+      }
+
+      if (Number.isFinite(saved.hAction)) {
+        const v = Math.round(clampNum(saved.hAction, 24, 75) * 10) / 10;
+        grid.style.setProperty('--h-action', `${v}%`);
+      } else {
+        grid.style.removeProperty('--h-action');
+      }
+    }
+
+    function resetKey(splitKey) {
+      const map = { 'col-left': 'colLeft', 'col-right': 'colRight', 'h-map': 'hMap', 'h-action': 'hAction' };
+      const prop = map[splitKey];
+      if (!prop) return;
+      delete saved[prop];
+      persist();
+      apply();
+    }
+
+    function resetAll() {
+      saved = {};
+      persist();
+      apply();
+    }
+
+    function wire() {
+      load();
+      apply();
+      const grid = $('.room-grid');
+      if (!grid) return;
+
+      const splitters = $$('.panel-splitter[data-split]');
+      splitters.forEach((el) => {
+        const kind = el.dataset.split;
+        const isCol = kind === 'col-left' || kind === 'col-right';
+
+        el.addEventListener('dblclick', () => {
+          resetKey(kind);
+          toast(`${LABELS[kind] || '패널 크기'}를 기본값으로 되돌렸습니다.`, 'ok');
+        });
+
+        el.addEventListener('keydown', (e) => {
+          const step = isCol ? 20 : 3;
+          let delta = 0;
+          if (isCol) {
+            if (e.key === 'ArrowRight') delta = kind === 'col-left' ? step : -step;
+            else if (e.key === 'ArrowLeft') delta = kind === 'col-left' ? -step : step;
+          } else {
+            if (e.key === 'ArrowUp') delta = step;
+            else if (e.key === 'ArrowDown') delta = -step;
+          }
+          if (e.key === 'Home') {
+            e.preventDefault();
+            resetKey(kind);
+            return;
+          }
+          if (!delta) return;
+          e.preventDefault();
+          if (kind === 'col-left') saved.colLeft = (Number.isFinite(saved.colLeft) ? saved.colLeft : DEFAULTS.colLeft) + delta;
+          else if (kind === 'col-right') saved.colRight = (Number.isFinite(saved.colRight) ? saved.colRight : DEFAULTS.colRight) + delta;
+          else if (kind === 'h-map') saved.hMap = (Number.isFinite(saved.hMap) ? saved.hMap : DEFAULTS.hMap) + delta;
+          else if (kind === 'h-action') saved.hAction = (Number.isFinite(saved.hAction) ? saved.hAction : DEFAULTS.hAction) + delta;
+          apply();
+          persist();
+        });
+
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+          el.classList.add('is-dragging');
+          document.body.classList.add(isCol ? 'is-resizing-col' : 'is-resizing-row');
+          try {
+            el.setPointerCapture(e.pointerId);
+          } catch {
+            /* ignore */
+          }
+
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const leftCol = $('.room-left');
+          const rightCol = $('.room-side');
+          const centerCol = $('.room-center');
+          const mapPanel = $('.panel-map');
+          const actionPanel = $('.panel-action');
+
+          const initColLeft = leftCol ? leftCol.getBoundingClientRect().width : DEFAULTS.colLeft;
+          const initColRight = rightCol ? rightCol.getBoundingClientRect().width : DEFAULTS.colRight;
+          const leftH = leftCol ? Math.max(200, leftCol.getBoundingClientRect().height) : 600;
+          const centerH = centerCol ? Math.max(200, centerCol.getBoundingClientRect().height) : 600;
+          const initMapPct = mapPanel ? (mapPanel.getBoundingClientRect().height / leftH) * 100 : DEFAULTS.hMap;
+          const initActionPct = actionPanel ? (actionPanel.getBoundingClientRect().height / centerH) * 100 : DEFAULTS.hAction;
+
+          const onMove = (ev) => {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            const gw = grid.clientWidth || window.innerWidth || 1280;
+            const minCenter = gw <= 1220 ? 300 : 360;
+            if (kind === 'col-left') {
+              const curR = rightCol ? rightCol.getBoundingClientRect().width : DEFAULTS.colRight;
+              const maxL = Math.max(220, Math.min(520, gw - curR - minCenter - 48));
+              saved.colLeft = Math.round(clampNum(initColLeft + dx, 220, maxL));
+            } else if (kind === 'col-right') {
+              const curL = leftCol ? leftCol.getBoundingClientRect().width : DEFAULTS.colLeft;
+              const maxR = Math.max(220, Math.min(520, gw - curL - minCenter - 48));
+              saved.colRight = Math.round(clampNum(initColRight - dx, 220, maxR));
+            } else if (kind === 'h-map') {
+              saved.hMap = Math.round(clampNum(initMapPct - (dy / leftH) * 100, 22, 72) * 10) / 10;
+            } else if (kind === 'h-action') {
+              saved.hAction = Math.round(clampNum(initActionPct - (dy / centerH) * 100, 24, 75) * 10) / 10;
+            }
+            apply();
+          };
+
+          const onUp = () => {
+            el.classList.remove('is-dragging');
+            document.body.classList.remove('is-resizing-col', 'is-resizing-row');
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            persist();
+          };
+
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+        });
+      });
+
+      window.addEventListener('resize', apply, { passive: true });
+    }
+
+    return { wire, resetAll, apply };
+  })();
+
+  function wireLayoutResizers() {
+    LayoutResizer.wire();
   }
 
   // ───────────────────────── 테마 (다크 / 일반 모드) ─────────────────────────

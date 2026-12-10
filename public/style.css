@@ -804,11 +804,15 @@ textarea { resize: vertical; line-height: 1.55; }
 .room-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 .room-grid {
+  --col-left: 320px;
+  --col-right: 316px;
+  --h-map: 47%;
+  --h-action: 40%;
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr) 316px;
-  column-gap: 22px;
+  grid-template-columns: var(--col-left) 12px minmax(340px, 1fr) 12px var(--col-right);
+  column-gap: 5px;
   row-gap: 14px;
   padding: 14px 20px;
 }
@@ -818,11 +822,66 @@ textarea { resize: vertical; line-height: 1.55; }
 .room-side {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 0;
   min-height: 0;
   min-width: 0;
 }
-.room-center > .vote-bar { flex: 0 0 auto; }
+.room-center > .vote-bar { flex: 0 0 auto; margin-bottom: 10px; }
+
+/* ── 사용자 드래그 패널 크기 조절 핸들 ── */
+.panel-splitter {
+  flex: 0 0 auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  z-index: 4;
+}
+.panel-splitter::after {
+  content: "";
+  border-radius: 999px;
+  background: var(--line-hi);
+  opacity: 0.65;
+  transition: background-color 140ms ease, opacity 140ms ease, transform 140ms ease;
+}
+.panel-splitter.is-col {
+  width: 12px;
+  height: 100%;
+  cursor: col-resize;
+}
+.panel-splitter.is-col::after {
+  width: 3px;
+  height: 36px;
+}
+.panel-splitter.is-row {
+  width: 100%;
+  height: 14px;
+  cursor: row-resize;
+}
+.panel-splitter.is-row::after {
+  width: 44px;
+  height: 3px;
+}
+@media (hover: hover) {
+  .panel-splitter:hover::after {
+    background: var(--ghost);
+    opacity: 1;
+  }
+  .panel-splitter.is-col:hover::after { transform: scaleY(1.35); }
+  .panel-splitter.is-row:hover::after { transform: scaleX(1.35); }
+}
+.panel-splitter:focus-visible { outline: none; }
+.panel-splitter:focus-visible::after,
+.panel-splitter.is-dragging::after {
+  background: var(--blood);
+  opacity: 1;
+}
+.panel-splitter.is-col.is-dragging::after { transform: scaleY(1.55); }
+.panel-splitter.is-row.is-dragging::after { transform: scaleX(1.55); }
+body.is-resizing-col, body.is-resizing-col * { cursor: col-resize !important; user-select: none !important; }
+body.is-resizing-row, body.is-resizing-row * { cursor: row-resize !important; user-select: none !important; }
 
 .panel {
   display: flex;
@@ -836,10 +895,10 @@ textarea { resize: vertical; line-height: 1.55; }
   box-shadow: var(--shadow-sm);
 }
 
-.panel-party { flex: 1 1 auto; min-height: 0; }
-.panel-map { flex: 0 0 47%; min-height: 292px; }
-.panel-case { flex: 1 1 auto; min-height: 0; }
-.panel-action { flex: 0 0 35%; min-height: 245px; max-height: 360px; }
+.panel-party { flex: 1 1 auto; min-height: 140px; }
+.panel-map { flex: 0 0 var(--h-map); min-height: 180px; }
+.panel-case { flex: 1 1 auto; min-height: 160px; }
+.panel-action { flex: 0 0 var(--h-action); min-height: 250px; }
 .panel-chat { flex: 1 1 auto; min-height: 0; }
 
 .panel-head {
@@ -1647,7 +1706,7 @@ body[data-mood="otherworld"] .panel-case { border-color: var(--blood); }
 
 .action-stream {
   flex: 1 1 auto;
-  min-height: 0;
+  min-height: 82px;
   overflow-y: auto;
   padding: 10px 16px;
   display: flex;
@@ -1767,7 +1826,7 @@ body[data-mood="otherworld"] .panel-case { border-color: var(--blood); }
 /* ── 행동 입력 영역 ── */
 .composer {
   flex: 0 0 auto;
-  max-height: 85%;
+  max-height: 66%;
   overflow-y: auto;
   border-top: 1px solid var(--line);
   padding: 7px 11px 8px;
@@ -2420,14 +2479,23 @@ body[data-fx="off"] .fx-layer { display: none; }
 /* ═══════════════ 반응형 ═══════════════ */
 
 @media (max-width: 1220px) {
-  .room-grid { grid-template-columns: 288px minmax(0, 1fr) 292px; column-gap: 16px; row-gap: 12px; padding: 12px 14px; }
+  .room-grid {
+    --col-left: 280px;
+    --col-right: 284px;
+    grid-template-columns: var(--col-left) 10px minmax(300px, 1fr) 10px var(--col-right);
+    column-gap: 3px;
+    row-gap: 12px;
+    padding: 12px 14px;
+  }
+  .panel-splitter.is-col { width: 10px; }
 }
 
 @media (max-width: 1000px) {
   .home-folio { grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 18px 0; }
   .room-grid { display: flex; flex-direction: column; padding: 8px; gap: 8px; min-height: 0; }
   .room-left, .room-center, .room-side { display: contents; }
-  .panel { display: none; flex: 1 1 auto; height: auto; max-height: none; min-height: 0; }
+  .panel-splitter { display: none !important; }
+  .panel { display: none; flex: 1 1 auto !important; height: auto; max-height: none; min-height: 0; }
   .panel.is-active { display: flex; }
   .room-grid > .vote-bar { order: -1; }
   .tabbar {
