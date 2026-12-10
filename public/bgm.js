@@ -1,10 +1,11 @@
-/* 자정기록 · MIDNIGHT RECORD — 8-bit Classical Hybrid BGM Engine (13-Track Random Playlist + MP3 Drop-in) */
+/* 자정기록 · MIDNIGHT RECORD — Classical Arrangement & 8-bit Hybrid BGM Engine (13-Track Random Playlist) */
 (() => {
   'use strict';
 
   const MOODS = ['calm', 'mystery', 'tense', 'horror', 'otherworld'];
   const STORAGE_MUTE = 'midnight.bgmMuted';
   const STORAGE_VOL = 'midnight.bgmVol';
+  const STORAGE_MODE = 'midnight.bgmMode';
   const DEFAULT_VOL = 0.42;
 
   function midiToFreq(m) {
@@ -49,13 +50,17 @@
     let limiter = null;
     let waves = null;
     let customFiles = {};
+    let customTracks = {};
 
     let muted = false;
     let volume = DEFAULT_VOL;
+    let mode = 'arrange';
     try {
       muted = localStorage.getItem(STORAGE_MUTE) === '1';
       const savedVol = Number(localStorage.getItem(STORAGE_VOL));
       if (Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) volume = savedVol;
+      const savedMode = localStorage.getItem(STORAGE_MODE);
+      if (savedMode === '8bit' || savedMode === 'arrange') mode = savedMode;
     } catch {
       /* ignore */
     }
@@ -91,6 +96,28 @@
       const pool = avoid ? list.filter((t) => t.id !== avoid) : list;
       const candidates = pool.length ? pool : list;
       return candidates[Math.floor(Math.random() * candidates.length)];
+    }
+
+    function hasArrangedTracks() {
+      return Object.keys(customTracks).length > 0 || Object.keys(customFiles).length > 0;
+    }
+
+    function resolveAudioUrl(mood, track, desiredTrackId) {
+      if (mode === '8bit') return null;
+      if (track && customTracks[track.id]) return customTracks[track.id];
+      if (!desiredTrackId && customFiles && customFiles[mood]) return customFiles[mood];
+      return null;
+    }
+
+    function formatTrackTitle(track, source) {
+      if (!track || !track.title) return '';
+      if (source === 'audio') {
+        if (/\(8-bit\)\s*$/i.test(track.title)) {
+          return track.title.replace(/\s*\(8-bit\)\s*$/i, ' (어레인지)');
+        }
+        return `${track.title} (어레인지)`;
+      }
+      return track.title;
     }
 
     function notify() {
@@ -151,15 +178,20 @@
       window.addEventListener('keydown', unlock, { passive: true });
     }
 
-    function startAudioFileEngine(mood, url) {
+    function startAudioFileEngine(mood, url, { trackId = null, autoRotate = true, onFallback = null } = {}) {
+      if (typeof Audio !== 'function') return null;
       const audio = new Audio(url);
-      audio.loop = true;
+      const canRotate = Boolean(autoRotate && trackId && customTracks[trackId] && getPlaylistRaw(mood).length > 1);
+      audio.loop = !canRotate;
       audio.preload = 'auto';
       audio.volume = 0;
 
       let stopped = false;
       let fadeTimer = null;
-      const targetVol = () => (muted ? 0 : Math.max(0, Math.min(1, volume * 0.82)));
+      let needsUnlock = false;
+      let rotated = false;
+      let fellBack = false;
+      const targetVol = () => (muted ? 0 : Math.max(0, Math.min(1, volume * 0.85)));
 
       function rampTo(target, ms, done) {
         if (fadeTimer) clearInterval(fadeTimer);
@@ -178,24 +210,73 @@
         }, 35);
       }
 
-      audio.play().then(() => {
-        if (!stopped) rampTo(targetVol(), 600);
-      }).catch(() => {});
+      const handleEnded = () => {
+        if (stopped || !canRotate || rotated) return;
+        rotated = true;
+        if (currentMood === mood && currentTrack && currentTrack.id === trackId) {
+          syncPlayback({ forceNewTrack: true });
+        }
+      };
+
+      const handleError = () => {
+        if (stopped || fellBack) return;
+        fellBack = true;
+        stopped = true;
+        if (fadeTimer) {
+          clearInterval(fadeTimer);
+          fadeTimer = null;
+        }
+        if (typeof onFallback === 'function') onFallback();
+      };
+
+      if (typeof audio.addEventListener === 'function') {
+        audio.addEventListener('ended', handleEnded);
+        audio.addEventListener('error', handleError);
+      }
+
+      function tryPlay(fadeMs = 600) {
+        if (stopped) return;
+        const p = audio.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            needsUnlock = false;
+            if (!stopped) rampTo(targetVol(), fadeMs);
+          }).catch(() => {
+            if (!stopped) needsUnlock = true;
+          });
+        } else {
+          needsUnlock = false;
+          if (!stopped) rampTo(targetVol(), fadeMs);
+        }
+      }
+
+      tryPlay(600);
 
       return {
         kind: 'audio',
         mood,
-        trackId: `custom-${mood}`,
+        trackId: trackId || `custom-${mood}`,
         setVolume() {
           if (!stopped) audio.volume = targetVol();
+        },
+        resume() {
+          if (!stopped && (needsUnlock || audio.paused)) {
+            tryPlay(420);
+          }
         },
         stop(fadeSec = 0.6) {
           if (stopped) return;
           stopped = true;
+          if (typeof audio.removeEventListener === 'function') {
+            audio.removeEventListener('ended', handleEnded);
+            audio.removeEventListener('error', handleError);
+          }
           rampTo(0, Math.max(80, fadeSec * 1000), () => {
             try {
               audio.pause();
-              audio.src = '';
+              if (typeof audio.removeAttribute === 'function') audio.removeAttribute('src');
+              else audio.src = '';
+              if (typeof audio.load === 'function') audio.load();
             } catch {
               /* ignore */
             }
@@ -411,7 +492,7 @@
       };
     }
 
-    function syncPlayback({ forceNewTrack = false } = {}) {
+    function syncPlayback({ forceNewTrack = false, forceRestart = false } = {}) {
       const targetMood = previewMood || (roomActive ? roomMood : null);
       if (muted || !targetMood) {
         if (activeEngine) {
@@ -427,21 +508,25 @@
       const sameMood = currentMood === targetMood;
       const sameTrack = !desiredTrackId || (currentTrack && currentTrack.id === desiredTrackId);
 
-      if (!forceNewTrack && activeEngine && sameMood && sameTrack) {
+      if (!forceNewTrack && !forceRestart && activeEngine && sameMood && sameTrack) {
         activeEngine.setVolume();
+        if (typeof activeEngine.resume === 'function') activeEngine.resume();
         if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
         notify();
         return;
       }
 
       const prevId = currentTrack ? currentTrack.id : lastPlayedByMood[targetMood] || null;
-      const nextTrack = pickTrack(targetMood, {
-        trackId: desiredTrackId,
-        excludeId: forceNewTrack || !sameMood ? prevId : null,
-      });
+      const nextTrack =
+        forceRestart && !forceNewTrack && sameMood && currentTrack && sameTrack
+          ? currentTrack
+          : pickTrack(targetMood, {
+              trackId: desiredTrackId,
+              excludeId: forceNewTrack || !sameMood ? prevId : null,
+            });
 
       if (activeEngine) {
-        activeEngine.stop(0.7);
+        activeEngine.stop(forceRestart ? 0.45 : 0.7);
         activeEngine = null;
       }
 
@@ -449,9 +534,23 @@
       currentTrack = nextTrack;
       if (nextTrack) lastPlayedByMood[targetMood] = nextTrack.id;
 
-      const customUrl = customFiles && customFiles[targetMood];
-      if (customUrl && !desiredTrackId) {
-        activeEngine = startAudioFileEngine(targetMood, customUrl);
+      const audioUrl = resolveAudioUrl(targetMood, nextTrack, desiredTrackId);
+      if (audioUrl) {
+        const started = startAudioFileEngine(targetMood, audioUrl, {
+          trackId: nextTrack ? nextTrack.id : null,
+          autoRotate: !desiredTrackId,
+          onFallback() {
+            if (currentMood === targetMood && currentTrack === nextTrack && !muted) {
+              activeEngine = startSynthEngine(targetMood, nextTrack, { autoRotate: !desiredTrackId });
+              notify();
+            }
+          },
+        });
+        if (started) {
+          activeEngine = started;
+        } else if (nextTrack) {
+          activeEngine = startSynthEngine(targetMood, nextTrack, { autoRotate: !desiredTrackId });
+        }
       } else if (nextTrack) {
         // Lock loop on specific preview track; auto-rotate randomly in normal gameplay!
         activeEngine = startSynthEngine(targetMood, nextTrack, { autoRotate: !desiredTrackId });
@@ -462,18 +561,29 @@
     function getState() {
       const activeMood = previewMood || (roomActive ? roomMood : null);
       const track = currentTrack || (activeMood ? pickTrack(activeMood, { trackId: previewTrackId }) : null);
+      const desiredTrackId = previewMood ? previewTrackId : null;
+      const plannedUrl = activeMood ? resolveAudioUrl(activeMood, track, desiredTrackId) : null;
+      const source = activeEngine
+        ? activeEngine.kind === 'audio'
+          ? 'audio'
+          : '8bit'
+        : plannedUrl
+          ? 'audio'
+          : '8bit';
       return {
         muted,
         volume,
+        mode,
+        hasArranged: hasArrangedTracks(),
         roomActive,
         roomMood,
         previewMood,
         previewTrackId,
         playingMood: currentMood,
         trackId: track ? track.id : null,
-        title: track ? track.title : '',
+        title: formatTrackTitle(track, source),
         shortLabel: track ? (track.shortLabel || track.title) : '',
-        source: activeMood && customFiles[activeMood] && !previewTrackId ? 'audio' : '8bit',
+        source,
       };
     }
 
@@ -487,6 +597,10 @@
       get volume() {
         return volume;
       },
+      get mode() {
+        return mode;
+      },
+      hasArrangedTracks,
       getState,
       getPlaylist(mood) {
         return getPlaylistRaw(mood).map((t) => ({
@@ -497,6 +611,7 @@
           composer: t.composer,
           work: t.work,
           loopSec: t.loopSec,
+          hasAudio: Boolean(customTracks && customTracks[t.id]),
         }));
       },
       getTrackMeta(mood) {
@@ -510,13 +625,48 @@
           work: sc.work,
           loopSec: sc.loopSec,
           count: list.length,
-          custom: Boolean(customFiles && customFiles[mood]),
+          custom: Boolean((customFiles && customFiles[mood]) || list.some((t) => customTracks && customTracks[t.id])),
         };
       },
       setCustomFiles(map) {
         if (map && typeof map === 'object') {
           customFiles = { ...map };
+          if (activeEngine && mode === 'arrange') {
+            syncPlayback({ forceRestart: true });
+          } else {
+            notify();
+          }
         }
+      },
+      setCustomTracks(map) {
+        if (map && typeof map === 'object') {
+          customTracks = { ...map };
+          if (activeEngine && mode === 'arrange' && activeEngine.kind !== 'audio') {
+            syncPlayback({ forceRestart: true });
+          } else {
+            notify();
+          }
+        }
+      },
+      setMode(nextMode) {
+        const normalized = nextMode === '8bit' ? '8bit' : 'arrange';
+        const changed = mode !== normalized;
+        mode = normalized;
+        try {
+          localStorage.setItem(STORAGE_MODE, mode);
+        } catch {
+          /* ignore */
+        }
+        if (changed && !muted && (roomActive || previewMood)) {
+          if (mode === '8bit') ensureContext();
+          syncPlayback({ forceRestart: true });
+        } else {
+          notify();
+        }
+        return getState();
+      },
+      toggleMode() {
+        return this.setMode(mode === 'arrange' ? '8bit' : 'arrange');
       },
       setMood(mood) {
         const next = MOODS.includes(mood) ? mood : 'calm';

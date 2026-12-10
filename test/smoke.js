@@ -1133,16 +1133,119 @@ async function main() {
 
       const stResp = await fetch(`${BASE}/api/status`);
       const stJson = await stResp.json();
-      check('/api/status에 bgmFiles 필드 포함', stResp.status === 200 && stJson.bgmFiles && typeof stJson.bgmFiles === 'object');
-      check('index.html · style.css · app.js BGM 버튼·호버 음량 팝오버·13곡 미리듣기·셔플 컨트롤 연동',
+      check('/api/status에 bgmFiles · bgmTracks(13곡) 필드 포함',
+        stResp.status === 200 &&
+        stJson.bgmFiles && typeof stJson.bgmFiles === 'object' &&
+        stJson.bgmTracks && typeof stJson.bgmTracks === 'object' &&
+        allTracks.every((t) => stJson.bgmTracks[t.id] === `/audio/${t.id}.mp3`),
+        JSON.stringify(Object.keys(stJson.bgmTracks || {})));
+
+      const mp3Resp = await fetch(`${BASE}/audio/calm-satie.mp3`, { method: 'HEAD' });
+      check('어레인지 MP3 정적 서빙 (200 · audio/mpeg · Range · Cache-Control)',
+        mp3Resp.status === 200 &&
+        /audio\/mpeg/i.test(mp3Resp.headers.get('content-type') || '') &&
+        /bytes/i.test(mp3Resp.headers.get('accept-ranges') || '') &&
+        /max-age=/i.test(mp3Resp.headers.get('cache-control') || '') &&
+        Number(mp3Resp.headers.get('content-length') || 0) > 1000000);
+
+      // 모의 Audio 생성자로 어레인지 MP3 재생 · 트랙 종료 자동 랜덤 순환 · 8비트 모드 즉시 전환 검증
+      {
+        const createdAudios = [];
+        class FakeAudio {
+          constructor(url) {
+            this.src = url;
+            this.loop = false;
+            this.preload = '';
+            this.volume = 1;
+            this.paused = true;
+            this._handlers = {};
+            createdAudios.push(this);
+          }
+          addEventListener(ev, fn) {
+            (this._handlers[ev] = this._handlers[ev] || []).push(fn);
+          }
+          removeEventListener(ev, fn) {
+            if (!this._handlers[ev]) return;
+            this._handlers[ev] = this._handlers[ev].filter((h) => h !== fn);
+          }
+          play() {
+            this.paused = false;
+            return Promise.resolve();
+          }
+          pause() {
+            this.paused = true;
+          }
+          load() {}
+          removeAttribute(name) {
+            if (name === 'src') this.src = '';
+          }
+          emit(ev) {
+            (this._handlers[ev] || []).slice().forEach((fn) => fn());
+          }
+        }
+        const storage = new Map();
+        const box2 = {
+          window: {},
+          Audio: FakeAudio,
+          localStorage: {
+            getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+            setItem: (k, v) => storage.set(k, String(v)),
+          },
+          setInterval,
+          clearInterval,
+          setTimeout,
+          clearTimeout,
+        };
+        box2.window = box2;
+        vm.runInNewContext(bgmScoresJs, box2);
+        vm.runInNewContext(bgmEngineJs, box2);
+        const api2 = box2.MidnightBGM;
+        api2.setCustomTracks(stJson.bgmTracks);
+        api2.setMood('calm');
+        const s1 = api2.getState();
+        const a1 = createdAudios[createdAudios.length - 1];
+        check('어레인지 모드 기본 재생 (MP3 매핑 · 어레인지 라벨 · 자동 순환 loop=false)',
+          api2.hasArrangedTracks() === true &&
+          s1.mode === 'arrange' &&
+          s1.source === 'audio' &&
+          s1.title.includes('(어레인지)') &&
+          Boolean(a1) && a1.src === `/audio/${s1.trackId}.mp3` && a1.loop === false,
+          JSON.stringify({ s1, src: a1 && a1.src, loop: a1 && a1.loop }));
+
+        a1.emit('ended');
+        const s2 = api2.getState();
+        check('어레인지 MP3 종료(ended) 시 같은 무드의 다른 곡으로 자동 비연속 전환',
+          s2.source === 'audio' && s2.roomMood === 'calm' && s2.trackId !== s1.trackId,
+          JSON.stringify({ before: s1.trackId, after: s2.trackId }));
+
+        const s8 = api2.setMode('8bit');
+        const sArr = api2.setMode('arrange');
+        check('어레인지 ↔ 8비트 모드 전환 시 동일 트랙 유지 · 라벨/소스 즉시 반영',
+          s8.mode === '8bit' && s8.source === '8bit' && s8.trackId === s2.trackId && s8.title.includes('(8-bit)') &&
+          sArr.mode === 'arrange' && sArr.source === 'audio' && sArr.trackId === s2.trackId && sArr.title.includes('(어레인지)'),
+          JSON.stringify({ s8, sArr }));
+
+        api2.preview('horror', 'horror-saintsaens');
+        const aPrev = createdAudios[createdAudios.length - 1];
+        check('어레인지 모드에서 특정 곡 미리듣기 시 해당 MP3 단일 루프(loop=true)',
+          aPrev.src === '/audio/horror-saintsaens.mp3' && aPrev.loop === true,
+          JSON.stringify({ src: aPrev.src, loop: aPrev.loop }));
+        api2.stop();
+      }
+
+      check('index.html · style.css · app.js BGM 버튼·호버 음량 팝오버·어레인지/8비트 전환·13곡 미리듣기·셔플 컨트롤 연동',
         bgmHtml.includes('id="btn-bgm"') &&
         bgmHtml.includes('id="bgm-popover"') &&
+        bgmHtml.includes('id="bgm-pop-mode"') &&
+        bgmHtml.includes('data-bgm-mode="arrange"') &&
         bgmHtml.includes('id="bgm-pop-vol"') &&
         bgmHtml.includes('/bgm-scores.js') &&
         bgmHtml.includes('/bgm.js') &&
         bgmCss.includes('.bgm-popover') &&
+        bgmCss.includes('.bgm-mode-seg') &&
         bgmCss.includes('.bgm-groups') &&
         bgmApp.includes('wireBgm()') &&
+        bgmApp.includes('setCustomTracks') &&
         bgmApp.includes('bgm-shuffle') &&
         bgmApp.includes('data-bgm-track'));
     }

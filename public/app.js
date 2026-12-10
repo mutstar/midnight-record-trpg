@@ -591,7 +591,12 @@
       state.serverKey = Boolean(status.serverKey);
       state.persistence = status.persistence || 'memory';
       state.roomTtlDays = Number(status.roomTtlDays) || 7;
-      if (window.MidnightBGM && status.bgmFiles) window.MidnightBGM.setCustomFiles(status.bgmFiles);
+      if (window.MidnightBGM) {
+        if (status.bgmFiles) window.MidnightBGM.setCustomFiles(status.bgmFiles);
+        if (status.bgmTracks && typeof window.MidnightBGM.setCustomTracks === 'function') {
+          window.MidnightBGM.setCustomTracks(status.bgmTracks);
+        }
+      }
     } catch {
       showFormError('create', '서버에 연결하지 못했습니다. 잠시 뒤 새로고침해 주세요.');
       return;
@@ -2438,13 +2443,22 @@
     const bgmSection = bgm
       ? `<div class="bgm-panel">
            <div class="bgm-head">
-             <span class="field-label" style="margin:0">배경음악 (8비트 클래식 · 무드별 랜덤)</span>
+             <span class="field-label" style="margin:0">배경음악 (클래식 13곡 · 무드별 랜덤)</span>
              <div class="bgm-head-btns">
                <button type="button" class="btn btn-ghost btn-sm" id="bgm-shuffle" title="현재 무드의 다른 곡으로 랜덤 전환">다른 곡</button>
                <button type="button" class="btn btn-ghost btn-sm" id="bgm-mute-toggle">${bgmSt.muted ? 'BGM 켜기' : 'BGM 끄기'}</button>
              </div>
            </div>
            <div class="bgm-now" id="bgm-now">${bgmSt.muted ? '꺼짐' : `재생 중: <strong>${esc(bgmSt.title || '대기')}</strong>`}</div>
+           ${bgmSt.hasArranged
+             ? `<div class="bgm-mode-row" id="bgm-settings-mode">
+                  <span class="field-label" style="margin:0;min-width:34px">음원</span>
+                  <div class="bgm-mode-seg" role="radiogroup" aria-label="배경음악 음원 방식">
+                    <button type="button" class="bgm-mode-btn${bgmSt.mode === 'arrange' ? ' is-active' : ''}" data-bgm-settings-mode="arrange" role="radio" aria-checked="${bgmSt.mode === 'arrange'}">클래식 어레인지</button>
+                    <button type="button" class="bgm-mode-btn${bgmSt.mode === '8bit' ? ' is-active' : ''}" data-bgm-settings-mode="8bit" role="radio" aria-checked="${bgmSt.mode === '8bit'}">8비트 칩튠</button>
+                  </div>
+                </div>`
+             : ''}
            <div class="bgm-vol-row">
              <span class="field-label" style="margin:0;min-width:34px">음량</span>
              <input id="bgm-vol" type="range" min="0" max="100" step="1" value="${bgmVolPct}" aria-label="배경음악 음량" />
@@ -2461,7 +2475,7 @@
                      ${tracks
                        .map(
                          (tr) =>
-                           `<button type="button" class="bgm-chip${!bgmSt.muted && bgmSt.trackId === tr.id ? ' is-active' : ''}" data-bgm-preview="${row.id}" data-bgm-track="${esc(tr.id)}" title="${esc(tr.title)}">${esc(tr.shortLabel || tr.title)}</button>`
+                           `<button type="button" class="bgm-chip${!bgmSt.muted && bgmSt.trackId === tr.id ? ' is-active' : ''}" data-bgm-preview="${row.id}" data-bgm-track="${esc(tr.id)}" title="${esc(tr.title.replace(/\s*\(8-bit\)\s*$/i, ''))}">${esc(tr.shortLabel || tr.title)}</button>`
                        )
                        .join('')}
                    </div>
@@ -2555,7 +2569,25 @@
         });
         const autoBtn = $('[data-bgm-auto]');
         if (autoBtn) autoBtn.classList.toggle('is-active', !st.previewMood);
+        $$('[data-bgm-settings-mode]').forEach((b) => {
+          const active = st.mode === b.dataset.bgmSettingsMode;
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-checked', String(active));
+        });
       };
+      const unsubSettingsBgm = bgm.onChange(() => {
+        if (!$('#bgm-now')) {
+          unsubSettingsBgm();
+          return;
+        }
+        paintSettingsBgm();
+      });
+      $$('[data-bgm-settings-mode]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (typeof bgm.setMode === 'function') bgm.setMode(b.dataset.bgmSettingsMode);
+          paintSettingsBgm();
+        });
+      });
       const volInput = $('#bgm-vol');
       if (volInput) {
         volInput.addEventListener('input', () => {
@@ -3206,6 +3238,8 @@
     const bgm = window.MidnightBGM;
     if (!btn || !bgm) return;
     const popTitle = $('#bgm-pop-title');
+    const popMode = $('#bgm-pop-mode');
+    const popModeBtns = $$('[data-bgm-mode]');
     const popVol = $('#bgm-pop-vol');
     const popPct = $('#bgm-pop-pct');
     const popNext = $('#bgm-pop-next');
@@ -3213,17 +3247,26 @@
     const paint = () => {
       const st = bgm.getState();
       const pct = Math.round(st.volume * 100);
+      const modeLabel = st.source === 'audio' ? '클래식 어레인지' : '8비트 클래식';
       btn.innerHTML = st.muted ? UI_ICONS.bgmOff : UI_ICONS.bgmOn;
       btn.classList.toggle('is-on', !st.muted);
       btn.classList.toggle('is-muted', st.muted);
       btn.setAttribute('aria-pressed', String(!st.muted));
       btn.title = st.muted
-        ? '8비트 클래식 BGM 켜기 (마우스 올려 음량 조절)'
+        ? `${modeLabel} BGM 켜기 (마우스 올려 음량·음원 조절)`
         : `BGM 끄기${st.title ? ` · ${st.title}` : ''}`;
       if (popTitle) {
-        popTitle.textContent = st.muted ? '배경음악 꺼짐' : (st.title || '8비트 클래식 BGM');
+        popTitle.textContent = st.muted ? '배경음악 꺼짐' : (st.title || `${modeLabel} BGM`);
         popTitle.title = st.title || '';
       }
+      if (popMode) {
+        popMode.hidden = !st.hasArranged;
+      }
+      popModeBtns.forEach((b) => {
+        const active = st.mode === b.dataset.bgmMode;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-checked', String(active));
+      });
       if (popPct) popPct.textContent = st.muted ? '음소거' : `${pct}%`;
       if (popVol && document.activeElement !== popVol) popVol.value = String(st.muted ? 0 : pct);
     };
@@ -3234,12 +3277,29 @@
       const muted = bgm.toggle();
       paint();
       const st = bgm.getState();
+      const tag = st.source === 'audio' ? '클래식 어레인지' : '8비트';
       toast(
         muted
           ? '배경음악을 껐습니다.'
-          : `8비트 BGM 켜짐${st.title ? ` — ${st.title}` : ''}`,
+          : `${tag} BGM 켜짐${st.title ? ` — ${st.title}` : ''}`,
         'ok'
       );
+    });
+
+    popModeBtns.forEach((b) => {
+      b.addEventListener('click', () => {
+        if (typeof bgm.setMode !== 'function') return;
+        const target = b.dataset.bgmMode;
+        if (bgm.getState().mode === target) return;
+        const st = bgm.setMode(target);
+        paint();
+        toast(
+          st.mode === 'arrange'
+            ? '클래식 어레인지 음원으로 전환했습니다.'
+            : '8비트 칩튠 신스로 전환했습니다.',
+          'ok'
+        );
+      });
     });
 
     if (popVol) {

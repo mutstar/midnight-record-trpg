@@ -52,6 +52,8 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: '256kb' }));
 
 const publicDir = path.join(__dirname, 'public');
+// BGM 오디오 파일은 용량이 크므로 7일 캐시 + Range 스트리밍을 허용해 재전송을 줄인다.
+app.use('/audio', express.static(path.join(publicDir, 'audio'), { maxAge: '7d', etag: true, lastModified: true }));
 // 배포 직후 HTML과 JS/CSS가 서로 다른 버전으로 섞이지 않도록,
 // 정적 자산은 브라우저가 매번 ETag로 재검증하게 한다(바뀐 게 없으면 304).
 app.use(express.static(publicDir, { maxAge: 0, etag: true, lastModified: true }));
@@ -144,23 +146,45 @@ async function getOrLoadRoom(code) {
   return loaded;
 }
 
-function scanCustomBgmFiles() {
+function scanCustomBgmAssets() {
   const dir = path.join(publicDir, 'audio');
-  const moods = ['calm', 'mystery', 'tense', 'horror', 'otherworld'];
-  const exts = ['.mp3', '.ogg', '.wav'];
-  const found = {};
-  for (const m of moods) {
-    for (const ext of exts) {
-      if (fs.existsSync(path.join(dir, `${m}${ext}`))) {
-        found[m] = `/audio/${m}${ext}`;
-        break;
+  const moods = new Set(['calm', 'mystery', 'tense', 'horror', 'otherworld']);
+  const extRank = { '.mp3': 0, '.ogg': 1, '.wav': 2 };
+  const moodFiles = {};
+  const trackFiles = {};
+  const moodBest = {};
+  const trackBest = {};
+
+  if (!fs.existsSync(dir)) return { moodFiles, trackFiles };
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return { moodFiles, trackFiles };
+  }
+
+  for (const name of entries) {
+    const ext = path.extname(name).toLowerCase();
+    if (!(ext in extRank)) continue;
+    const base = path.basename(name, path.extname(name));
+    const rank = extRank[ext];
+    if (moods.has(base)) {
+      if (moodBest[base] === undefined || rank < moodBest[base]) {
+        moodBest[base] = rank;
+        moodFiles[base] = `/audio/${name}`;
+      }
+    } else if (/^(calm|mystery|tense|horror|otherworld)-[a-z0-9-]+$/i.test(base)) {
+      if (trackBest[base] === undefined || rank < trackBest[base]) {
+        trackBest[base] = rank;
+        trackFiles[base] = `/audio/${name}`;
       }
     }
   }
-  return found;
+  return { moodFiles, trackFiles };
 }
 
 app.get('/api/status', (_req, res) => {
+  const bgmAssets = scanCustomBgmAssets();
   res.json({
     ok: true,
     app: '자정기록',
@@ -171,7 +195,8 @@ app.get('/api/status', (_req, res) => {
     maxPlayers: MAX_PLAYERS,
     persistence: store.mode,
     roomTtlDays: Math.round(store.ttlSec / 86400),
-    bgmFiles: scanCustomBgmFiles(),
+    bgmFiles: bgmAssets.moodFiles,
+    bgmTracks: bgmAssets.trackFiles,
   });
 });
 

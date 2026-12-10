@@ -2525,6 +2525,48 @@ body[data-fx="off"] .fx-layer { display: none; }
   padding: 1px 6px;
   flex-shrink: 0;
 }
+.bgm-mode-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 2px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.bgm-mode-seg[hidden] {
+  display: none;
+}
+.bgm-mode-btn {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 6px;
+  border-radius: calc(var(--r-xs) - 2px);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-dim);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.bgm-mode-btn:hover {
+  color: var(--ink);
+}
+.bgm-mode-btn.is-active {
+  border-color: var(--ghost-border);
+  background: var(--ghost-bg);
+  color: var(--ghost);
+  font-weight: 600;
+}
+.bgm-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.bgm-mode-row .bgm-mode-seg {
+  flex: 1;
+  background: var(--panel);
+}
 .bgm-pop-row {
   display: flex;
   align-items: center;
