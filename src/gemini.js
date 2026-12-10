@@ -14,9 +14,9 @@ const REQUEST_TIMEOUT_MS = 32000;
 const IMAGE_TIMEOUT_MS = 24000;
 const IMAGE_MODEL_CHAIN = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp-image-generation'];
 const OPENROUTER_MODEL_CHAIN = [
-  'openrouter/free',
-  'google/gemma-4-31b-it:free',
   'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'meta/muse-ember-1.1:free',
+  'openrouter/free',
 ];
 const GEMINI_SAFETY_SETTINGS = [
   { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
@@ -167,6 +167,9 @@ async function callOpenRouterOnce(apiKey, model, system, user, opts = {}) {
     top_p: 0.95,
     max_tokens: 4096,
   };
+  if (opts.useReasoningCap !== false) {
+    payload.reasoning = { effort: 'minimal' };
+  }
   if (opts.useJsonFormat !== false) {
     payload.response_format = { type: 'json_object' };
   }
@@ -203,6 +206,9 @@ async function callOpenRouterOnce(apiKey, model, system, user, opts = {}) {
 
   if (!res.ok) {
     const message = (body && body.error && body.error.message) || raw.slice(0, 300) || `HTTP ${res.status}`;
+    if (res.status === 400 && opts.useReasoningCap !== false && /reasoning|effort/i.test(message)) {
+      return callOpenRouterOnce(apiKey, model, system, user, { ...opts, useReasoningCap: false });
+    }
     if (res.status === 400 && opts.useJsonFormat !== false && /response_format|json_object|json mode/i.test(message)) {
       return callOpenRouterOnce(apiKey, model, system, user, { ...opts, useJsonFormat: false });
     }
