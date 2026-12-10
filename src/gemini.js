@@ -54,6 +54,15 @@ function classify(status, message, finishReason) {
   return 'other';
 }
 
+const SOFT_REFUSAL_RE = /(?:죄송합니다|죄송하지만)[\s\S]{0,40}(?:생성할 수 없|제공할 수 없|도울 수 없|도와드릴 수 없|처리할 수 없|묘사할 수 없|적절하지 않)|(?:안전 정책|콘텐츠 정책|가이드라인)[\s\S]{0,30}(?:위반|생성할 수 없|표현할 수 없|제한)|(?:I cannot|I'm unable to|I can't)\s+(?:fulfill|generate|comply|assist with)\s+this\s+request|\bas an AI\b/i;
+
+function isRefusalNarration(json) {
+  if (!json || typeof json !== 'object') return false;
+  const text = String(json.narration || json.text || '').trim();
+  if (!text || text.length > 260) return false;
+  return SOFT_REFUSAL_RE.test(text);
+}
+
 function hasUsableNarration(json) {
   if (!json || typeof json !== 'object') return false;
   return Boolean(String(json.narration || json.text || '').trim());
@@ -260,7 +269,19 @@ async function callGm({ apiKey, system, user, preferred, openrouterKey = null, o
     for (const model of models) {
       try {
         const out = await callOnce(apiKey, model, system, user);
-        if (hasUsableNarration(out.json)) return { ...out, attempts };
+        if (hasUsableNarration(out.json)) {
+          if (openrouterKey && isRefusalNarration(out.json)) {
+            geminiFailKind = 'blocked';
+            attempts.push({
+              model,
+              provider: 'gemini',
+              kind: 'blocked',
+              message: 'Gemini 소프트 거절 응답 감지 → OpenRouter 보조 폴백으로 전환',
+            });
+            break;
+          }
+          return { ...out, attempts };
+        }
         const kind = out.finishReason === 'MAX_TOKENS' ? 'truncated' : 'parse';
         geminiFailKind = kind;
         attempts.push({
@@ -406,4 +427,5 @@ module.exports = {
   GEMINI_SAFETY_SETTINGS,
   buildGenerationConfig,
   hasUsableNarration,
+  isRefusalNarration,
 };

@@ -14,7 +14,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { io } = require('socket.io-client');
 const G = require('../src/game');
-const { buildGenerationConfig, hasUsableNarration, callGm, GEMINI_SAFETY_SETTINGS, OPENROUTER_MODEL_CHAIN } = require('../src/gemini');
+const { buildGenerationConfig, hasUsableNarration, isRefusalNarration, callGm, GEMINI_SAFETY_SETTINGS, OPENROUTER_MODEL_CHAIN } = require('../src/gemini');
 const { serializeRoom, hydrateRoom } = require('../src/store');
 
 const PORT = Number(process.env.TEST_PORT || 4781);
@@ -553,6 +553,10 @@ async function main() {
         seen.some((s) => s.url.includes('generativelanguage') && s.body && Array.isArray(s.body.safetySettings)) &&
         seen.some((s) => s.url.includes('openrouter.ai')),
         JSON.stringify({ provider: fbOut.provider, fallbackFrom: fbOut.fallbackFrom, model: fbOut.model }));
+
+      check('Gemini 소프트 거절 문구 감지(isRefusalNarration) 정상 작동',
+        isRefusalNarration({ narration: '죄송합니다. 해당 요청은 안전 정책상 생성할 수 없습니다.' }) === true &&
+        isRefusalNarration({ narration: '점장은 "죄송합니다, 품절입니다!"라며 웃으며 삼각김밥을 건넨다.' }) === false);
     } finally {
       global.fetch = realFetch;
     }
