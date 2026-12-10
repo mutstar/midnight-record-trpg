@@ -18,7 +18,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="/style.css?v=2026-12-10-04" />
+<link rel="stylesheet" href="/style.css?v=2026-12-10-05" />
 </head>
 <body data-view="home">
 
@@ -314,21 +314,20 @@
           <span class="scene-kicker">장면</span>
           <strong id="scene-title">-</strong>
           <span class="scene-loc" id="scene-loc"></span>
+          <div class="illus-actions" id="illus-actions" hidden>
+            <button type="button" class="illus-btn" id="btn-illus-view" title="현재 상황 대표 일러스트 크게 보기">삽화 보기</button>
+            <button type="button" class="illus-btn" id="btn-illus-refresh" title="현재 상황 기준으로 일러스트 다시 그리기">다시 그리기</button>
+            <button type="button" class="illus-btn" id="btn-illus-toggle" aria-expanded="true" title="배경 일러스트 켜기/끄기">배경 끄기</button>
+          </div>
         </div>
 
-        <figure class="story-illus" id="story-illus" hidden>
-          <div class="illus-stage" id="illus-stage" role="button" tabindex="0" title="클릭해서 대표 일러스트 크게 보기"></div>
-          <div class="illus-bar">
-            <span class="illus-kicker" id="illus-kicker">그 때 당시 상황</span>
-            <figcaption class="illus-cap" id="illus-cap"></figcaption>
-            <div class="illus-actions">
-              <button type="button" class="illus-btn" id="btn-illus-refresh" title="현재 상황 기준으로 일러스트 다시 그리기">다시 그리기</button>
-              <button type="button" class="illus-btn" id="btn-illus-toggle" aria-expanded="true" title="대표 일러스트 접기/펼치기">접기</button>
-            </div>
-          </div>
-        </figure>
+        <div class="case-body">
+          <figure class="story-illus" id="story-illus" aria-hidden="true" hidden>
+            <div class="illus-stage" id="illus-stage"></div>
+          </figure>
 
-        <div class="log-stream case-stream" id="case-stream" tabindex="0" role="region" aria-label="사건 기록 목록" aria-live="polite"></div>
+          <div class="log-stream case-stream" id="case-stream" tabindex="0" role="region" aria-label="사건 기록 목록" aria-live="polite"></div>
+        </div>
       </section>
 
       <!-- ③ 행동창: 행동 선언과 판정 -->
@@ -407,8 +406,8 @@
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script src="/bgm-scores.js?v=2026-12-10-04"></script>
-<script src="/bgm.js?v=2026-12-10-04"></script>
-<script src="/app.js?v=2026-12-10-04"></script>
+<script src="/bgm-scores.js?v=2026-12-10-05"></script>
+<script src="/bgm.js?v=2026-12-10-05"></script>
+<script src="/app.js?v=2026-12-10-05"></script>
 </body>
 </html>

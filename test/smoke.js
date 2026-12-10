@@ -1074,7 +1074,14 @@ async function main() {
       const app2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
       const html2 = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
       check('좌·중·우 패널 간격 확대(column-gap: 22px)', css2.includes('column-gap: 22px'));
-      check('사건 기록 대표 일러스트 마크업 포함', html2.includes('id="story-illus"') && html2.includes('id="btn-illus-refresh"'));
+      check('사건 기록 대표 일러스트 반투명 배경 · 행동칸 축소 · 서사 폭 확대 적용',
+        html2.includes('id="story-illus"') &&
+        html2.includes('id="btn-illus-view"') &&
+        html2.includes('id="btn-illus-refresh"') &&
+        html2.includes('class="case-body"') &&
+        css2.includes('.panel-action { flex: 0 0 35%') &&
+        css2.includes('.case-body {') &&
+        css2.includes('max-width: min(100%, 840px)'));
       check('행동창 중복 판정 시스템 줄 제거 로직 포함', app2.includes("startsWith('판정 —')"));
       check('주사위 팝업 한글 판정(대성공/대실패) 적용', app2.includes("stamp = '대성공'") && app2.includes("stamp = '대실패'"));
       check('모티프 감지(편의점·우주선·무인도)',

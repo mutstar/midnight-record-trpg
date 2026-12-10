@@ -1019,16 +1019,16 @@
     startBtn.hidden = room.phase === 'playing';
 
     const scene = $('#scene-banner');
-    if (room.scene && room.scene.title) {
+    if (room.phase !== 'lobby' && ((room.scene && room.scene.title) || room.illustration)) {
       scene.hidden = false;
-      $('#scene-title').textContent = room.scene.title;
+      $('#scene-title').textContent = (room.scene && room.scene.title) || room.name || '진행 중';
       const sumEl = $('#scene-summary');
-      if (sumEl) sumEl.textContent = room.scene.summary || '';
+      if (sumEl) sumEl.textContent = (room.scene && room.scene.summary) || '';
       const loc = $('#scene-loc');
       if (loc) {
         const meNow = (room.players || []).find((p) => p.id === state.me.playerId);
         const myZ = meNow ? (room.zones || []).find((z) => z.id === meNow.zone) : null;
-        const locName = room.scene.location || (myZ ? myZ.name : '');
+        const locName = (room.scene && room.scene.location) || (myZ ? myZ.name : '');
         loc.textContent = locName;
         loc.hidden = !locName;
       }
@@ -1558,8 +1558,7 @@
   function renderStoryIllustration(room) {
     const box = $('#story-illus');
     const stage = $('#illus-stage');
-    const cap = $('#illus-cap');
-    const kicker = $('#illus-kicker');
+    const actions = $('#illus-actions');
     const toggleBtn = $('#btn-illus-toggle');
     const refreshBtn = $('#btn-illus-refresh');
     if (!box || !stage) return;
@@ -1567,23 +1566,19 @@
     const il = room && room.illustration;
     if (!il || room.phase === 'lobby') {
       box.hidden = true;
+      if (actions) actions.hidden = true;
       return;
     }
     box.hidden = false;
+    if (actions) actions.hidden = false;
     box.classList.toggle('is-collapsed', illusCollapsed);
     if (toggleBtn) {
-      toggleBtn.textContent = illusCollapsed ? '펼치기' : '접기';
+      toggleBtn.textContent = illusCollapsed ? '배경 켜기' : '배경 끄기';
       toggleBtn.setAttribute('aria-expanded', String(!illusCollapsed));
     }
     if (refreshBtn) {
       refreshBtn.disabled = Boolean(il.loading);
       refreshBtn.textContent = il.loading ? '그리는 중…' : '다시 그리기';
-    }
-    if (kicker) {
-      kicker.textContent = il.location ? `당시 상황 · ${il.location}` : '그 때 당시 상황';
-    }
-    if (cap) {
-      cap.textContent = il.caption || il.sceneTitle || '';
     }
 
     const renderKey = `${il.source}|${il.motif}|${il.mood}|${il.loading ? 1 : 0}|${il.dataUrl ? il.dataUrl.length : 0}`;
@@ -1592,12 +1587,7 @@
       const mediaHtml = il.dataUrl
         ? `<img src="${il.dataUrl}" alt="${esc(il.sceneTitle || '대표 상황 일러스트')}" />`
         : buildSceneIllustrationSvg(il.motif || 'archive', il.mood || room.mood || 'calm');
-      const badgeText = il.loading
-        ? 'AI 일러스트 생성 중…'
-        : il.source === 'ai'
-          ? 'AI 대표 삽화'
-          : '상황 대표 삽화';
-      stage.innerHTML = `${mediaHtml}<span class="illus-badge${il.loading ? ' is-loading' : ''}">${badgeText}</span>`;
+      stage.innerHTML = mediaHtml;
     }
   }
 
@@ -2098,16 +2088,8 @@
     const mapExpBtn = $('#btn-map-expand');
     if (mapExpBtn) mapExpBtn.addEventListener('click', openMapModal);
 
-    const illusStage = $('#illus-stage');
-    if (illusStage) {
-      illusStage.addEventListener('click', openIllustrationModal);
-      illusStage.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openIllustrationModal();
-        }
-      });
-    }
+    const illusView = $('#btn-illus-view');
+    if (illusView) illusView.addEventListener('click', openIllustrationModal);
     const illusToggle = $('#btn-illus-toggle');
     if (illusToggle) {
       illusToggle.addEventListener('click', () => {
